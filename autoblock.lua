@@ -193,8 +193,7 @@ local function scanAnimator(animator, ownerKey, isFriendOwner, ignoreFriends, di
             if timing then
                 if isFriendOwner and ignoreFriends then return false end
                 local radius = timing.radius or 23
-                if dist and dist > radius then
-                else
+                if not dist or dist <= radius then
                     local remaining = (track.Length or 0) - (track.TimePosition or 0)
                     if remaining > 0.05 then
                         local key = ownerKey .. "_" .. id
