@@ -801,8 +801,8 @@ Pride.PlayersTab = loadModule("players")
 Pride.AntiTimeStop = loadModule("antitimestop")
 
 if Pride.ESP then
-    if Pride.ESP.Start then Pride.ESP.Start() end
-    if Pride.ESP.Set then Pride.ESP.Set(config.ESP_Enabled) end
+    if Pride.ESP.Start then pcall(Pride.ESP.Start) end
+    if Pride.ESP.Set then pcall(Pride.ESP.Set, config.ESP_Enabled) end
 end
 
 if config.Fly_Enabled then
@@ -819,8 +819,7 @@ local VisualsTab = Window:Tab({ Title = "Visuals 👁", Icon = "eye" })
 local AutofarmTab = Window:Tab({ Title = "Autofarm 🌾", Icon = "leaf" })
 local SkinChangerTab = Window:Tab({ Title = "Skin Changer 🎨", Icon = "palette" })
 local TeleportTab = Window:Tab({ Title = "Teleport 🌀", Icon = "map-pin" })
--- SettingsTab удалён
--- ===== Self Chams =====
+
 local function applySelfChams()
     if selfChamsConn then selfChamsConn:Disconnect() selfChamsConn = nil end
     if not config.SelfChams_Enabled then return end
@@ -851,102 +850,86 @@ local function disableSelfChams()
     end
 end
 
--- ===== Trail =====
 local function applyTrail()
-    if trailConn then trailConn:Disconnect() trailConn = nil end
-    if not config.Trail_Enabled then return end
-    local trailType = config.Trail_Type or "Cosmic"
-    trailConn = RunService.RenderStepped:Connect(function()
-        local char = player.Character
-        if not char then return end
-        local root = char:FindFirstChild("HumanoidRootPart")
-        if not root then return end
-        local trail = root:FindFirstChild("PrideTrail")
-        if not trail then
-            trail = Instance.new("Trail")
-            trail.Name = "PrideTrail"
-            trail.Attachment0 = Instance.new("Attachment", root)
-            trail.Attachment1 = Instance.new("Attachment", root)
-            trail.Attachment0.Position = Vector3.new(0, 0.5, 0)
-            trail.Attachment1.Position = Vector3.new(0, -0.5, 0)
-            trail.Parent = root
-        end
-        if trailType == "Cosmic" then
-            trail.Color = ColorSequence.new(Color3.fromRGB(120, 80, 255), Color3.fromRGB(255, 100, 255))
+    pcall(function()
+        if trailConn then trailConn:Disconnect() trailConn = nil end
+        if not config.Trail_Enabled then return end
+        local trailType = config.Trail_Type or "Cosmic"
+        trailConn = RunService.RenderStepped:Connect(function()
+            local char = player.Character
+            if not char then return end
+            local root = char:FindFirstChild("HumanoidRootPart")
+            if not root then return end
+            local trail = root:FindFirstChild("PrideTrail")
+            if not trail then
+                trail = Instance.new("Trail")
+                trail.Name = "PrideTrail"
+                local a0 = Instance.new("Attachment", root)
+                local a1 = Instance.new("Attachment", root)
+                a0.Position = Vector3.new(0, 0.5, 0)
+                a1.Position = Vector3.new(0, -0.5, 0)
+                trail.Attachment0 = a0
+                trail.Attachment1 = a1
+                trail.Parent = root
+            end
+            if trailType == "Cosmic" then
+                trail.Color = ColorSequence.new(Color3.fromRGB(120, 80, 255), Color3.fromRGB(255, 100, 255))
+            elseif trailType == "Rainbow" then
+                local t = tick()
+                local r = (math.sin(t) + 1) / 2
+                local g = (math.sin(t + 2) + 1) / 2
+                local b = (math.sin(t + 4) + 1) / 2
+                trail.Color = ColorSequence.new(Color3.fromRGB(r*255, g*255, b*255))
+            else
+                trail.Color = ColorSequence.new(Color3.new(1, 1, 1))
+            end
             trail.Transparency = NumberSequence.new(0, 1)
-        elseif trailType == "Rainbow" then
-            local t = tick()
-            local r = (math.sin(t) + 1) / 2
-            local g = (math.sin(t + 2) + 1) / 2
-            local b = (math.sin(t + 4) + 1) / 2
-            trail.Color = ColorSequence.new(Color3.fromRGB(r*255, g*255, b*255))
-            trail.Transparency = NumberSequence.new(0, 1)
-        else
-            trail.Color = ColorSequence.new(Color3.new(1, 1, 1))
-            trail.Transparency = NumberSequence.new(0, 1)
-        end
+        end)
     end)
 end
 
 local function disableTrail()
-    if trailConn then trailConn:Disconnect() trailConn = nil end
-    local char = player.Character
-    if char then
-        local root = char:FindFirstChild("HumanoidRootPart")
-        if root then
-            local trail = root:FindFirstChild("PrideTrail")
-            if trail then trail:Destroy() end
+    pcall(function()
+        if trailConn then trailConn:Disconnect() trailConn = nil end
+        local char = player.Character
+        if char then
+            local root = char:FindFirstChild("HumanoidRootPart")
+            if root then
+                local trail = root:FindFirstChild("PrideTrail")
+                if trail then trail:Destroy() end
+            end
         end
-    end
+    end)
 end
 
--- ===== Skybox Preset =====
 local skyboxPreset = nil
 local function applySkyboxPreset(preset)
-    if skyboxPreset then
-        pcall(function() skyboxPreset:Destroy() end)
-        skyboxPreset = nil
-    end
-    if preset == "None" then return end
-    local sky = Instance.new("Sky")
-    sky.Parent = Lighting
-    if preset == "Cosmic" then
+    pcall(function()
+        if skyboxPreset then
+            pcall(function() skyboxPreset:Destroy() end)
+            skyboxPreset = nil
+        end
+        if preset == "None" then return end
+        local sky = Instance.new("Sky")
+        sky.Parent = Lighting
         sky.SkyboxBk = "rbxassetid://159454299"
         sky.SkyboxDn = "rbxassetid://159454296"
         sky.SkyboxFt = "rbxassetid://159454293"
         sky.SkyboxLf = "rbxassetid://159454286"
         sky.SkyboxRt = "rbxassetid://159454300"
         sky.SkyboxUp = "rbxassetid://159454288"
-    elseif preset == "White" then
-        sky.SkyboxBk = "rbxassetid://159454299"
-        sky.SkyboxDn = "rbxassetid://159454296"
-        sky.SkyboxFt = "rbxassetid://159454293"
-        sky.SkyboxLf = "rbxassetid://159454286"
-        sky.SkyboxRt = "rbxassetid://159454300"
-        sky.SkyboxUp = "rbxassetid://159454288"
-        Lighting.Ambient = Color3.new(1, 1, 1)
-    elseif preset == "Red" then
-        sky.SkyboxBk = "rbxassetid://159454299"
-        sky.SkyboxDn = "rbxassetid://159454296"
-        sky.SkyboxFt = "rbxassetid://159454293"
-        sky.SkyboxLf = "rbxassetid://159454286"
-        sky.SkyboxRt = "rbxassetid://159454300"
-        sky.SkyboxUp = "rbxassetid://159454288"
-        Lighting.Ambient = Color3.fromRGB(150, 20, 20)
-    elseif preset == "Dark" then
-        sky.SkyboxBk = "rbxassetid://159454299"
-        sky.SkyboxDn = "rbxassetid://159454296"
-        sky.SkyboxFt = "rbxassetid://159454293"
-        sky.SkyboxLf = "rbxassetid://159454286"
-        sky.SkyboxRt = "rbxassetid://159454300"
-        sky.SkyboxUp = "rbxassetid://159454288"
-        Lighting.Ambient = Color3.new(0, 0, 0)
-        Lighting.OutdoorAmbient = Color3.new(0, 0, 0)
-    end
-    skyboxPreset = sky
+        if preset == "White" then
+            Lighting.Ambient = Color3.new(1, 1, 1)
+        elseif preset == "Red" then
+            Lighting.Ambient = Color3.fromRGB(150, 20, 20)
+        elseif preset == "Dark" then
+            Lighting.Ambient = Color3.new(0, 0, 0)
+            Lighting.OutdoorAmbient = Color3.new(0, 0, 0)
+        end
+        skyboxPreset = sky
+    end)
 end
 
--- ===== Player sections =====
 local PlayerSection1 = PlayerTab:Section({ Title = "Move Stacking Boxing Shuffle" })
 PlayerSection1:Toggle({ Title = "Enable MS Shuffle", Value = config.Enabled, Callback = function(v) config.Enabled = v saveConfig() end })
 PlayerSection1:Toggle({ Title = "Require Gloves", Value = config.RequireGloves, Callback = function(v) config.RequireGloves = v saveConfig() end })
@@ -1151,10 +1134,9 @@ if Pride.TeleportSpots then
 end
 
 if Pride.PlayersTab then
-    Pride.PlayersTab.Build(PlayersTab)
+    pcall(function() Pride.PlayersTab.Build(PlayersTab) end)
 end
 
--- ===== Modifiers: Steal Skin =====
 local StealSkinSection = ModifiersTab:Section({ Title = "Steal Skin" })
 local stealNickInput = ""
 StealSkinSection:Input({
@@ -1254,11 +1236,14 @@ ModSection4:Slider({ Title = "Idle Time", Min = 0, Max = 10, Step = 1, Default =
 if Pride.AntiTimeStop then
     local atsSection = ModifiersTab:Section({ Title = "Anti Time Stop" })
     atsSection:Toggle({ Title = "Enable Anti Time Stop", Value = false, Callback = function(v)
-        if v then Pride.AntiTimeStop.Start() else Pride.AntiTimeStop.Stop() end
+        if v then
+            if Pride.AntiTimeStop.Start then Pride.AntiTimeStop.Start() end
+        else
+            if Pride.AntiTimeStop.Stop then Pride.AntiTimeStop.Stop() end
+        end
     end })
 end
 
--- ===== Visuals =====
 local VisSection1 = VisualsTab:Section({ Title = "Player ESP" })
 VisSection1:Toggle({ Title = "Enable ESP", Value = config.ESP_Enabled, Callback = function(v)
     config.ESP_Enabled = v
@@ -1355,7 +1340,6 @@ end })
 local VisSection6 = VisualsTab:Section({ Title = "Item ESP" })
 VisSection6:Toggle({ Title = "Enable Item ESP", Value = config.ItemESP_Enabled, Callback = function(v) config.ItemESP_Enabled = v saveConfig() end })
 
--- ===== Watermark =====
 local WatermarkGui = Instance.new("ScreenGui")
 WatermarkGui.Name = "PrideWatermark"
 WatermarkGui.ResetOnSpawn = false
@@ -1514,7 +1498,6 @@ if Pride.SkinChanger then
     skinOrigBtn:Button({ Title = "Original Stand (Off)", Callback = function() Pride.SkinChanger.Clear() end })
 end
 
--- ===== Hide Nick =====
 local function hideNick()
     local targetName = player.Name
     local replacement = config.HideNick_Text
@@ -1546,7 +1529,6 @@ local function disableHideNick()
 end
 if config.HideNick_Enabled then enableHideNick() end
 
--- ===== FPS + watermark =====
 local fpsFrames = 0
 local fpsLast = os.clock()
 RunService.RenderStepped:Connect(function()
