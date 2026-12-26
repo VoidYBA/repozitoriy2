@@ -38,17 +38,9 @@ local lockConnection = nil
 local lockedPosition = nil
 local lastTPTime = 0
 
-local function getPlayer()
-    return Pride.Player or game:GetService("Players").LocalPlayer
-end
-
-local function getRunService()
-    return Pride.RunService or game:GetService("RunService")
-end
-
-local function getWorkspace()
-    return Pride.Workspace or game:GetService("Workspace")
-end
+local function getPlayer() return Pride.Player or game:GetService("Players").LocalPlayer end
+local function getRunService() return Pride.RunService or game:GetService("RunService") end
+local function getWorkspace() return Pride.Workspace or game:GetService("Workspace") end
 
 local function getMyHRP()
     local player = getPlayer()
@@ -59,12 +51,9 @@ end
 
 local function lockToPosition(position)
     local RunService = getRunService()
-    local cooldown = 0.15
     local now = tick()
     local elapsed = now - lastTPTime
-    if elapsed < cooldown then
-        task.wait(cooldown - elapsed)
-    end
+    if elapsed < 0.15 then task.wait(0.15 - elapsed) end
     lastTPTime = tick()
     lockedPosition = Vector3.new(position.X, position.Y, position.Z)
     if lockConnection then lockConnection:Disconnect() end
@@ -95,15 +84,11 @@ function Pride.TeleportSpots.TeleportTo(name)
     for _, spot in ipairs(Pride.TeleportSpots.SPOTS) do
         if spot.Name == name then
             lockToPosition(spot.Pos)
-            if Pride.Notify then
-                Pride.Notify("Teleport", "Teleported to: " .. name, 3)
-            end
+            if Pride.Notify then Pride.Notify("Teleport", "Teleported to: " .. name, 3) end
             return true
         end
     end
-    if Pride.Notify then
-        Pride.Notify("Teleport", "Spot not found: " .. tostring(name), 3)
-    end
+    if Pride.Notify then Pride.Notify("Teleport", "Spot not found: " .. tostring(name), 3) end
     return false
 end
 
@@ -113,9 +98,7 @@ function Pride.TeleportSpots.TeleportToPos(pos)
     return true
 end
 
-function Pride.TeleportSpots.GetSpots()
-    return Pride.TeleportSpots.SPOTS
-end
+function Pride.TeleportSpots.GetSpots() return Pride.TeleportSpots.SPOTS end
 
 function Pride.TeleportSpots.GetSpotNames()
     local names = {}
