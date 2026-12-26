@@ -103,6 +103,9 @@ local config = {
     SkinChanger_Enabled = true,
     SelfChams_Enabled = false,
     SelfChams_Color = "255, 0, 0",
+    Trail_Enabled = false,
+    Trail_Type = "Cosmic",
+    Skybox_Preset = "None",
 }
 
 local configPath = "PrideHub_V13_Config.json"
@@ -150,9 +153,7 @@ local function loadFriendsList()
     if friendsLoaded then return end
     task.spawn(function()
         pcall(function()
-            local success, pages = pcall(function()
-                return Players:GetFriendsAsync(player.UserId)
-            end)
+            local success, pages = pcall(function() return Players:GetFriendsAsync(player.UserId) end)
             if success and pages then
                 while true do
                     for _, friend in ipairs(pages:GetCurrentPage()) do
@@ -209,6 +210,7 @@ local noclipConnection = nil
 local selfChamsConn = nil
 local standPilotFogConn = nil
 local standPilotFogActive = false
+local trailConn = nil
 
 local function getStandMorph()
     local living = Workspace:FindFirstChild("Living")
@@ -795,6 +797,8 @@ Pride.Finishers = loadModule("finishers")
 Pride.Emotes = loadModule("emotes")
 Pride.StandPilot = loadModule("pilot")
 Pride.TeleportSpots = loadModule("teleportspots")
+Pride.PlayersTab = loadModule("players")
+Pride.AntiTimeStop = loadModule("antitimestop")
 
 if Pride.ESP then
     if Pride.ESP.Start then Pride.ESP.Start() end
@@ -809,13 +813,13 @@ if config.Fly_Enabled then
 end
 
 local PlayerTab = Window:Tab({ Title = "Player 🏃", Icon = "user" })
+local PlayersTab = Window:Tab({ Title = "Players 👥", Icon = "users" })
 local ModifiersTab = Window:Tab({ Title = "Modifiers ✨", Icon = "sparkles" })
 local VisualsTab = Window:Tab({ Title = "Visuals 👁", Icon = "eye" })
 local AutofarmTab = Window:Tab({ Title = "Autofarm 🌾", Icon = "leaf" })
 local SkinChangerTab = Window:Tab({ Title = "Skin Changer 🎨", Icon = "palette" })
 local TeleportTab = Window:Tab({ Title = "Teleport 🌀", Icon = "map-pin" })
-local SettingsTab = Window:Tab({ Title = "Settings ⚙", Icon = "settings" })
-
+-- SettingsTab удалён
 -- ===== Self Chams =====
 local function applySelfChams()
     if selfChamsConn then selfChamsConn:Disconnect() selfChamsConn = nil end
@@ -845,6 +849,101 @@ local function disableSelfChams()
             part.Color = Color3.fromRGB(255, 255, 255)
         end
     end
+end
+
+-- ===== Trail =====
+local function applyTrail()
+    if trailConn then trailConn:Disconnect() trailConn = nil end
+    if not config.Trail_Enabled then return end
+    local trailType = config.Trail_Type or "Cosmic"
+    trailConn = RunService.RenderStepped:Connect(function()
+        local char = player.Character
+        if not char then return end
+        local root = char:FindFirstChild("HumanoidRootPart")
+        if not root then return end
+        local trail = root:FindFirstChild("PrideTrail")
+        if not trail then
+            trail = Instance.new("Trail")
+            trail.Name = "PrideTrail"
+            trail.Attachment0 = Instance.new("Attachment", root)
+            trail.Attachment1 = Instance.new("Attachment", root)
+            trail.Attachment0.Position = Vector3.new(0, 0.5, 0)
+            trail.Attachment1.Position = Vector3.new(0, -0.5, 0)
+            trail.Parent = root
+        end
+        if trailType == "Cosmic" then
+            trail.Color = ColorSequence.new(Color3.fromRGB(120, 80, 255), Color3.fromRGB(255, 100, 255))
+            trail.Transparency = NumberSequence.new(0, 1)
+        elseif trailType == "Rainbow" then
+            local t = tick()
+            local r = (math.sin(t) + 1) / 2
+            local g = (math.sin(t + 2) + 1) / 2
+            local b = (math.sin(t + 4) + 1) / 2
+            trail.Color = ColorSequence.new(Color3.fromRGB(r*255, g*255, b*255))
+            trail.Transparency = NumberSequence.new(0, 1)
+        else
+            trail.Color = ColorSequence.new(Color3.new(1, 1, 1))
+            trail.Transparency = NumberSequence.new(0, 1)
+        end
+    end)
+end
+
+local function disableTrail()
+    if trailConn then trailConn:Disconnect() trailConn = nil end
+    local char = player.Character
+    if char then
+        local root = char:FindFirstChild("HumanoidRootPart")
+        if root then
+            local trail = root:FindFirstChild("PrideTrail")
+            if trail then trail:Destroy() end
+        end
+    end
+end
+
+-- ===== Skybox Preset =====
+local skyboxPreset = nil
+local function applySkyboxPreset(preset)
+    if skyboxPreset then
+        pcall(function() skyboxPreset:Destroy() end)
+        skyboxPreset = nil
+    end
+    if preset == "None" then return end
+    local sky = Instance.new("Sky")
+    sky.Parent = Lighting
+    if preset == "Cosmic" then
+        sky.SkyboxBk = "rbxassetid://159454299"
+        sky.SkyboxDn = "rbxassetid://159454296"
+        sky.SkyboxFt = "rbxassetid://159454293"
+        sky.SkyboxLf = "rbxassetid://159454286"
+        sky.SkyboxRt = "rbxassetid://159454300"
+        sky.SkyboxUp = "rbxassetid://159454288"
+    elseif preset == "White" then
+        sky.SkyboxBk = "rbxassetid://159454299"
+        sky.SkyboxDn = "rbxassetid://159454296"
+        sky.SkyboxFt = "rbxassetid://159454293"
+        sky.SkyboxLf = "rbxassetid://159454286"
+        sky.SkyboxRt = "rbxassetid://159454300"
+        sky.SkyboxUp = "rbxassetid://159454288"
+        Lighting.Ambient = Color3.new(1, 1, 1)
+    elseif preset == "Red" then
+        sky.SkyboxBk = "rbxassetid://159454299"
+        sky.SkyboxDn = "rbxassetid://159454296"
+        sky.SkyboxFt = "rbxassetid://159454293"
+        sky.SkyboxLf = "rbxassetid://159454286"
+        sky.SkyboxRt = "rbxassetid://159454300"
+        sky.SkyboxUp = "rbxassetid://159454288"
+        Lighting.Ambient = Color3.fromRGB(150, 20, 20)
+    elseif preset == "Dark" then
+        sky.SkyboxBk = "rbxassetid://159454299"
+        sky.SkyboxDn = "rbxassetid://159454296"
+        sky.SkyboxFt = "rbxassetid://159454293"
+        sky.SkyboxLf = "rbxassetid://159454286"
+        sky.SkyboxRt = "rbxassetid://159454300"
+        sky.SkyboxUp = "rbxassetid://159454288"
+        Lighting.Ambient = Color3.new(0, 0, 0)
+        Lighting.OutdoorAmbient = Color3.new(0, 0, 0)
+    end
+    skyboxPreset = sky
 end
 
 -- ===== Player sections =====
@@ -1051,6 +1150,10 @@ if Pride.TeleportSpots then
     end
 end
 
+if Pride.PlayersTab then
+    Pride.PlayersTab.Build(PlayersTab)
+end
+
 -- ===== Modifiers: Steal Skin =====
 local StealSkinSection = ModifiersTab:Section({ Title = "Steal Skin" })
 local stealNickInput = ""
@@ -1148,6 +1251,13 @@ ModSection4:Toggle({ Title = "Idle Enabled", Value = config.IdleEnabled, Callbac
 end })
 ModSection4:Slider({ Title = "Idle Time", Min = 0, Max = 10, Step = 1, Default = config.IdleTime, Callback = function(v) config.IdleTime = v saveConfig() end })
 
+if Pride.AntiTimeStop then
+    local atsSection = ModifiersTab:Section({ Title = "Anti Time Stop" })
+    atsSection:Toggle({ Title = "Enable Anti Time Stop", Value = false, Callback = function(v)
+        if v then Pride.AntiTimeStop.Start() else Pride.AntiTimeStop.Stop() end
+    end })
+end
+
 -- ===== Visuals =====
 local VisSection1 = VisualsTab:Section({ Title = "Player ESP" })
 VisSection1:Toggle({ Title = "Enable ESP", Value = config.ESP_Enabled, Callback = function(v)
@@ -1164,7 +1274,6 @@ VisSection1:Toggle({ Title = "Chams Outline", Value = config.ESP_ChamsOutline, C
 VisSection1:Toggle({ Title = "Skeleton ESP", Value = config.ESP_Skeleton, Callback = function(v) config.ESP_Skeleton = v saveConfig() end })
 VisSection1:Toggle({ Title = "Enable Tracker", Value = config.Tracker_Enabled, Callback = function(v) config.Tracker_Enabled = v saveConfig() end })
 
--- ===== Self Chams (normal function in Visuals) =====
 local SelfChamsSection = VisualsTab:Section({ Title = "Self Chams" })
 SelfChamsSection:Toggle({ Title = "Enable Self Chams", Value = config.SelfChams_Enabled, Callback = function(v)
     config.SelfChams_Enabled = v
@@ -1176,6 +1285,35 @@ SelfChamsSection:Input({ Title = "Color (R,G,B)", Value = config.SelfChams_Color
     if config.SelfChams_Enabled then applySelfChams() end
     saveConfig()
 end })
+
+local TrailSection = VisualsTab:Section({ Title = "Trail" })
+TrailSection:Toggle({ Title = "Enable Trail", Value = config.Trail_Enabled, Callback = function(v)
+    config.Trail_Enabled = v
+    if v then applyTrail() else disableTrail() end
+    saveConfig()
+end })
+TrailSection:Dropdown({
+    Title = "Trail Type",
+    Values = {"Cosmic", "Rainbow", "White"},
+    Default = config.Trail_Type,
+    Callback = function(v)
+        config.Trail_Type = v
+        if config.Trail_Enabled then applyTrail() end
+        saveConfig()
+    end,
+})
+
+local SkyboxSection = VisualsTab:Section({ Title = "Sky Preset" })
+SkyboxSection:Dropdown({
+    Title = "Skybox Preset",
+    Values = {"None", "Cosmic", "White", "Red", "Dark"},
+    Default = config.Skybox_Preset,
+    Callback = function(v)
+        config.Skybox_Preset = v
+        applySkyboxPreset(v)
+        saveConfig()
+    end,
+})
 
 local VisSection2 = VisualsTab:Section({ Title = "Hide Name" })
 VisSection2:Toggle({ Title = "Enable Hide Name", Value = config.HideNick_Enabled, Callback = function(v)
@@ -1217,7 +1355,7 @@ end })
 local VisSection6 = VisualsTab:Section({ Title = "Item ESP" })
 VisSection6:Toggle({ Title = "Enable Item ESP", Value = config.ItemESP_Enabled, Callback = function(v) config.ItemESP_Enabled = v saveConfig() end })
 
--- ===== Watermark (create before section) =====
+-- ===== Watermark =====
 local WatermarkGui = Instance.new("ScreenGui")
 WatermarkGui.Name = "PrideWatermark"
 WatermarkGui.ResetOnSpawn = false
@@ -1374,64 +1512,6 @@ if Pride.SkinChanger then
     end
     local skinOrigBtn = SkinChangerTab:Section({ Title = "Reset" })
     skinOrigBtn:Button({ Title = "Original Stand (Off)", Callback = function() Pride.SkinChanger.Clear() end })
-end
-
-local SettingsSection = SettingsTab:Section({ Title = "GUI Settings" })
-SettingsSection:Input({ Title = "Hide GUI Keybind", Value = config.HideGuiKey, Callback = function(k)
-    config.HideGuiKey = normalizeKey(k) or "K"
-    saveConfig()
-end })
-
-local AutofarmSection1 = AutofarmTab:Section({ Title = "Farm Controls" })
-AutofarmSection1:Toggle({ Title = "Autofarm", Value = false, Callback = function(v)
-    if not Pride.AutoFarm then return end
-    if v then Pride.AutoFarm.Start() else Pride.AutoFarm.Stop() end
-end })
-AutofarmSection1:Toggle({ Title = "3D OFF (AFK Farm)", Value = false, Callback = function(v)
-    if Pride.ThreeDOff then Pride.ThreeDOff.Set(v) end
-end })
-AutofarmSection1:Toggle({ Title = "Camera in Item", Value = AutofarmConfig.CameraInItem, Callback = function(v)
-    AutofarmConfig.CameraInItem = v
-    saveAutofarmConfig()
-end })
-AutofarmSection1:Toggle({ Title = "Random TP", Value = true, Callback = function(v)
-    if Pride.AutoFarm then Pride.AutoFarm.RandomTP = v end
-end })
-AutofarmSection1:Toggle({ Title = "Auto Buy Lucky Arrow", Value = false, Callback = function(v)
-    if not Pride.AutoBuy then return end
-    if v then Pride.AutoBuy.Start() else Pride.AutoBuy.Stop() end
-end })
-
-local AutofarmSection2 = AutofarmTab:Section({ Title = "TP Settings" })
-AutofarmSection2:Slider({ Title = "TP Cooldown (s)", Min = 0, Max = 1, Step = 0.01, Default = AutofarmConfig.TPCooldown or 0.15, Callback = function(v) AutofarmConfig.TPCooldown = v saveAutofarmConfig() end })
-AutofarmSection2:Slider({ Title = "TP Offset", Min = 0, Max = 40, Step = 1, Default = AutofarmConfig.TPOffset, Callback = function(v) AutofarmConfig.TPOffset = v saveAutofarmConfig() end })
-AutofarmSection2:Slider({ Title = "TP Speed (s)", Min = 0.8, Max = 1.2, Step = 0.01, Default = AutofarmConfig.TPSpeed, Callback = function(v) AutofarmConfig.TPSpeed = math.floor(v * 100) / 100 saveAutofarmConfig() end })
-
-local AutofarmSection4 = AutofarmTab:Section({ Title = "Auto Sell" })
-AutofarmSection4:Toggle({ Title = "Auto Sell Loop", Value = AutofarmConfig.AutoSell, Callback = function(v)
-    AutofarmConfig.AutoSell = v
-    saveAutofarmConfig()
-    if not Pride.AutoSell then return end
-    if v then Pride.AutoSell.Start() else Pride.AutoSell.Stop() end
-end })
-AutofarmSection4:Input({ Title = "Webhook URL", Value = AutofarmConfig.WebhookURL or "", Placeholder = "https://discord.com/api/webhooks/...", Callback = function(text) AutofarmConfig.WebhookURL = text saveAutofarmConfig() end })
-for _, itemName in ipairs(Pride.Utils.SELL_ITEMS_DEFAULT) do
-    AutofarmSection4:Toggle({ Title = "Sell: " .. itemName, Value = AutoSellItems[itemName] ~= false, Callback = function(v) AutoSellItems[itemName] = v saveAutofarmConfig() end })
-end
-
-local AutofarmSection5 = AutofarmTab:Section({ Title = "Collect Items" })
-AutofarmSection5:Button({ Title = "ALL ON", Callback = function()
-    for _, itemName in ipairs(Pride.Utils.SELL_ITEMS_DEFAULT) do AutoCollectItems[itemName] = true end
-    saveAutofarmConfig()
-    Window:Notify({ Title = "Pride Hub", Content = "All collect items ON", Duration = 2 })
-end })
-AutofarmSection5:Button({ Title = "ALL OFF", Callback = function()
-    for _, itemName in ipairs(Pride.Utils.SELL_ITEMS_DEFAULT) do AutoCollectItems[itemName] = false end
-    saveAutofarmConfig()
-    Window:Notify({ Title = "Pride Hub", Content = "All collect items OFF", Duration = 2 })
-end })
-for _, itemName in ipairs(Pride.Utils.SELL_ITEMS_DEFAULT) do
-    AutofarmSection5:Toggle({ Title = "Collect: " .. itemName, Value = AutoCollectItems[itemName] ~= false, Callback = function(v) AutoCollectItems[itemName] = v saveAutofarmConfig() end })
 end
 
 -- ===== Hide Nick =====
@@ -1620,7 +1700,7 @@ task.spawn(function()
                         for _, track in ipairs(sHum:GetPlayingAnimationTracks()) do
                             local id = tostring(track.Animation.AnimationId)
                             if id:find(OldSP_StandAnimId) then
-                                if not oldSPStandTrack or not oldSPStandTrack.IsPlaying then
+                                if not oldSPStandTrack or not oldSPStandTrack:IsPlaying then
                                     local anim = Instance.new("Animation")
                                     anim.AnimationId = OldSP_StandAnimId
                                     oldSPStandTrack = sHum:LoadAnimation(anim)
@@ -1694,10 +1774,14 @@ _G.PrideHubUnload = function()
     if Pride.ThreeDOff then pcall(Pride.ThreeDOff.Cleanup) end
     if Pride.StandPilot then pcall(Pride.StandPilot.Cleanup) end
     if Pride.TeleportSpots then pcall(Pride.TeleportSpots.Cleanup) end
+    if Pride.PlayersTab then pcall(Pride.PlayersTab.Cleanup) end
+    if Pride.AntiTimeStop then pcall(Pride.AntiTimeStop.Stop) end
     if FlyState.Enabled then disableFly() end
     setNoclip(false)
     if selfChamsConn then selfChamsConn:Disconnect() selfChamsConn = nil end
     if standPilotFogConn then standPilotFogConn:Disconnect() standPilotFogConn = nil end
+    if trailConn then trailConn:Disconnect() trailConn = nil end
+    if skyboxPreset then pcall(function() skyboxPreset:Destroy() end) end
     for _, conn in ipairs(connections) do pcall(function() conn:Disconnect() end) end
     connections = {}
 end
