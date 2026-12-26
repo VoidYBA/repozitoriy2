@@ -38,7 +38,7 @@ local camera = Workspace.CurrentCamera
 local BASE_URL = "https://raw.githubusercontent.com/VoidYBA/ripizitiy2/main/"
 
 if game.PlaceId ~= 2809202155 then
-    warn("[Pride Hub] Внимание! Ты инжектишь скрипт не в YBA.")
+    warn("[Pride Hub] Warning! You are injecting into a non-YBA game.")
 end
 
 local config = {
@@ -101,8 +101,8 @@ local config = {
     Aim_Key = "Q",
     Aim_Part = "HumanoidRootPart",
     SkinChanger_Enabled = true,
-    Chams_Enabled = false,
-    Chams_Color = "255, 0, 0",
+    SelfChams_Enabled = false,
+    SelfChams_Color = "255, 0, 0",
 }
 
 local configPath = "PrideHub_V13_Config.json"
@@ -206,7 +206,7 @@ local aimTarget = nil
 local originalAimCFrame = nil
 local noclipEnabled = false
 local noclipConnection = nil
-local chamsConn = nil
+local selfChamsConn = nil
 local standPilotFogConn = nil
 local standPilotFogActive = false
 
@@ -232,11 +232,11 @@ end
 
 local function doShuffle()
     if not config.Enabled then
-        if Pride.Notify then Pride.Notify("Shuffle", "MS Shuffle выключен", 2) end
+        if Pride.Notify then Pride.Notify("Shuffle", "MS Shuffle disabled", 2) end
         return
     end
     if config.RequireGloves and not hasBoxingGloves() then
-        if Pride.Notify then Pride.Notify("Shuffle", "Нужны перчатки", 2) end
+        if Pride.Notify then Pride.Notify("Shuffle", "Boxing gloves required", 2) end
         return
     end
     if tick() - lastDashTime < config.Cooldown then return end
@@ -816,14 +816,14 @@ local SkinChangerTab = Window:Tab({ Title = "Skin Changer 🎨", Icon = "palette
 local TeleportTab = Window:Tab({ Title = "Teleport 🌀", Icon = "map-pin" })
 local SettingsTab = Window:Tab({ Title = "Settings ⚙", Icon = "settings" })
 
--- ===== Chams (Forcefield) =====
-local function applyChams()
-    if chamsConn then chamsConn:Disconnect() chamsConn = nil end
-    if not config.Chams_Enabled then return end
-    local col = config.Chams_Color or "255, 0, 0"
+-- ===== Self Chams =====
+local function applySelfChams()
+    if selfChamsConn then selfChamsConn:Disconnect() selfChamsConn = nil end
+    if not config.SelfChams_Enabled then return end
+    local col = config.SelfChams_Color or "255, 0, 0"
     local r, g, b = col:match("(%d+),%s*(%d+),%s*(%d+)")
     local color = Color3.fromRGB(tonumber(r) or 255, tonumber(g) or 0, tonumber(b) or 0)
-    chamsConn = RunService.RenderStepped:Connect(function()
+    selfChamsConn = RunService.RenderStepped:Connect(function()
         local char = player.Character
         if not char then return end
         for _, part in ipairs(char:GetDescendants()) do
@@ -835,8 +835,8 @@ local function applyChams()
     end)
 end
 
-local function disableChams()
-    if chamsConn then chamsConn:Disconnect() chamsConn = nil end
+local function disableSelfChams()
+    if selfChamsConn then selfChamsConn:Disconnect() selfChamsConn = nil end
     local char = player.Character
     if not char then return end
     for _, part in ipairs(char:GetDescendants()) do
@@ -1019,7 +1019,6 @@ if Pride.StandPilot then
     StandPilotSection:Button({ Title = "Toggle Stand", Callback = function() Pride.StandPilot.ToggleStand() end })
     StandPilotSection:Toggle({ Title = "Stand Pilot", Value = false, Callback = function(enabled)
         Pride.StandPilot.SetEnabled(enabled)
-        -- Fog off while pilot enabled
         if enabled then
             standPilotFogActive = true
             if not standPilotFogConn then
@@ -1064,8 +1063,20 @@ StealSkinSection:Input({
 
 local function applyAppearancePart(char, part)
     if not char or not part then return end
-    if part:IsA("Shirt") or part:IsA("Pants") or part:IsA("BodyColors") or part:IsA("Accessory") then
+    if part:IsA("Shirt") or part:IsA("Pants") or part:IsA("ShirtGraphic") or part:IsA("BodyColors") then
         local old = char:FindFirstChildOfClass(part.ClassName)
+        if old then old:Destroy() end
+        part.Parent = char
+    elseif part:IsA("Accessory") then
+        local at = part.AccessoryType
+        for _, c in ipairs(char:GetChildren()) do
+            if c:IsA("Accessory") and c.AccessoryType == at then
+                c:Destroy()
+            end
+        end
+        part.Parent = char
+    elseif part:IsA("CharacterMesh") then
+        local old = char:FindFirstChildOfClass("CharacterMesh")
         if old then old:Destroy() end
         part.Parent = char
     end
@@ -1076,31 +1087,31 @@ StealSkinSection:Button({
     Callback = function()
         local nick = stealNickInput
         if not nick or nick == "" then
-            Pride.Notify("Steal Skin", "Введи ник", 3)
+            Pride.Notify("Steal Skin", "Enter nickname", 3)
             return
         end
         task.spawn(function()
             local ok, userId = pcall(function() return Players:GetUserIdFromNameAsync(nick) end)
             if not ok or not userId then
-                Pride.Notify("Steal Skin", "Игрок не найден: " .. nick, 3)
+                Pride.Notify("Steal Skin", "Player not found: " .. nick, 3)
                 return
             end
             local ok2, appearance = pcall(function() return Players:GetCharacterAppearanceAsync(userId) end)
             if not ok2 or not appearance then
-                Pride.Notify("Steal Skin", "Не удалось загрузить аватар", 3)
+                Pride.Notify("Steal Skin", "Failed to load avatar", 3)
                 return
             end
             local char = player.Character
             if not char then
-                Pride.Notify("Steal Skin", "Нет персонажа", 3)
+                Pride.Notify("Steal Skin", "No character", 3)
                 return
             end
-            Pride.Notify("Steal Skin", "Копирую скин: " .. nick, 3)
+            Pride.Notify("Steal Skin", "Copying skin: " .. nick, 3)
             for _, part in ipairs(appearance:GetChildren()) do
                 task.wait(0.15)
                 pcall(function() applyAppearancePart(char, part:Clone()) end)
             end
-            Pride.Notify("Steal Skin", "Готово: " .. nick, 3)
+            Pride.Notify("Steal Skin", "Done: " .. nick, 3)
         end)
     end,
 })
@@ -1153,6 +1164,19 @@ VisSection1:Toggle({ Title = "Chams Outline", Value = config.ESP_ChamsOutline, C
 VisSection1:Toggle({ Title = "Skeleton ESP", Value = config.ESP_Skeleton, Callback = function(v) config.ESP_Skeleton = v saveConfig() end })
 VisSection1:Toggle({ Title = "Enable Tracker", Value = config.Tracker_Enabled, Callback = function(v) config.Tracker_Enabled = v saveConfig() end })
 
+-- ===== Self Chams (normal function in Visuals) =====
+local SelfChamsSection = VisualsTab:Section({ Title = "Self Chams" })
+SelfChamsSection:Toggle({ Title = "Enable Self Chams", Value = config.SelfChams_Enabled, Callback = function(v)
+    config.SelfChams_Enabled = v
+    if v then applySelfChams() else disableSelfChams() end
+    saveConfig()
+end })
+SelfChamsSection:Input({ Title = "Color (R,G,B)", Value = config.SelfChams_Color, Callback = function(text)
+    config.SelfChams_Color = text
+    if config.SelfChams_Enabled then applySelfChams() end
+    saveConfig()
+end })
+
 local VisSection2 = VisualsTab:Section({ Title = "Hide Name" })
 VisSection2:Toggle({ Title = "Enable Hide Name", Value = config.HideNick_Enabled, Callback = function(v)
     config.HideNick_Enabled = v
@@ -1193,18 +1217,63 @@ end })
 local VisSection6 = VisualsTab:Section({ Title = "Item ESP" })
 VisSection6:Toggle({ Title = "Enable Item ESP", Value = config.ItemESP_Enabled, Callback = function(v) config.ItemESP_Enabled = v saveConfig() end })
 
--- ===== Chams section (Forcefield) =====
-local ChamsSection = VisualsTab:Section({ Title = "Chams" })
-ChamsSection:Toggle({ Title = "Enable Chams", Value = config.Chams_Enabled, Callback = function(v)
-    config.Chams_Enabled = v
-    if v then applyChams() else disableChams() end
-    saveConfig()
-end })
-ChamsSection:Input({ Title = "Color (R,G,B)", Value = config.Chams_Color, Callback = function(text)
-    config.Chams_Color = text
-    if config.Chams_Enabled then applyChams() end
-    saveConfig()
-end })
+-- ===== Watermark (create before section) =====
+local WatermarkGui = Instance.new("ScreenGui")
+WatermarkGui.Name = "PrideWatermark"
+WatermarkGui.ResetOnSpawn = false
+WatermarkGui.Enabled = config.Watermark_Enabled
+WatermarkGui.Parent = player:WaitForChild("PlayerGui")
+_G.PrideGui = WatermarkGui
+
+local WMFrame = Instance.new("Frame")
+WMFrame.Size = UDim2.new(0, 320, 0, 34)
+WMFrame.Position = UDim2.new(0, 10, 0, 10)
+WMFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+WMFrame.BackgroundTransparency = 0.55
+WMFrame.BorderSizePixel = 0
+WMFrame.Parent = WatermarkGui
+local wmCorner = Instance.new("UICorner")
+wmCorner.CornerRadius = UDim.new(0, 6)
+wmCorner.Parent = WMFrame
+
+local WMText = Instance.new("TextLabel")
+WMText.Size = UDim2.new(1, -12, 1, 0)
+WMText.Position = UDim2.new(0, 8, 0, 0)
+WMText.BackgroundTransparency = 1
+WMText.Text = "Pride Hub " .. player.Name .. " | 0 ms | 0 FPS"
+WMText.TextColor3 = Color3.fromRGB(255, 255, 255)
+WMText.Font = Enum.Font.GothamMedium
+WMText.TextSize = 16
+WMText.TextXAlignment = Enum.TextXAlignment.Left
+WMText.Parent = WMFrame
+
+local BlockTimerGui = Instance.new("ScreenGui")
+BlockTimerGui.Name = "PrideBlockTimer"
+BlockTimerGui.ResetOnSpawn = false
+BlockTimerGui.Parent = player:WaitForChild("PlayerGui")
+
+local BTRect = Instance.new("Frame")
+BTRect.Size = UDim2.new(0, 150, 0, 30)
+BTRect.Position = UDim2.new(0.5, -75, 0, 35)
+BTRect.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+BTRect.BackgroundTransparency = 0.5
+BTRect.BorderSizePixel = 0
+BTRect.Visible = false
+BTRect.Parent = BlockTimerGui
+local btCorner = Instance.new("UICorner")
+btCorner.CornerRadius = UDim.new(0, 15)
+btCorner.Parent = BTRect
+
+local BTText = Instance.new("TextLabel")
+BTText.Size = UDim2.new(1, 0, 1, 0)
+BTText.BackgroundTransparency = 1
+BTText.Text = "Barrage"
+BTText.TextColor3 = Color3.new(1, 0.3, 0.3)
+BTText.Font = Enum.Font.GothamBold
+BTText.TextSize = 14
+BTText.Parent = BTRect
+
+if Pride.Barrage then Pride.Barrage.SetUI(BTText, BTRect) end
 
 local VisSection8 = VisualsTab:Section({ Title = "Watermark" })
 VisSection8:Toggle({ Title = "Enable Watermark", Value = config.Watermark_Enabled, Callback = function(v)
@@ -1365,64 +1434,7 @@ for _, itemName in ipairs(Pride.Utils.SELL_ITEMS_DEFAULT) do
     AutofarmSection5:Toggle({ Title = "Collect: " .. itemName, Value = AutoCollectItems[itemName] ~= false, Callback = function(v) AutoCollectItems[itemName] = v saveAutofarmConfig() end })
 end
 
--- ===== Watermark (как на фото) =====
-local WatermarkGui = Instance.new("ScreenGui")
-WatermarkGui.Name = "PrideWatermark"
-WatermarkGui.ResetOnSpawn = false
-WatermarkGui.Enabled = config.Watermark_Enabled
-WatermarkGui.Parent = player:WaitForChild("PlayerGui")
-_G.PrideGui = WatermarkGui
-
-local WMFrame = Instance.new("Frame")
-WMFrame.Size = UDim2.new(0, 250, 0, 28)
-WMFrame.Position = UDim2.new(0, 10, 0, 10)
-WMFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-WMFrame.BackgroundTransparency = 0.55
-WMFrame.BorderSizePixel = 0
-WMFrame.Parent = WatermarkGui
-local wmCorner = Instance.new("UICorner")
-wmCorner.CornerRadius = UDim.new(0, 6)
-wmCorner.Parent = WMFrame
-
-local WMText = Instance.new("TextLabel")
-WMText.Size = UDim2.new(1, -10, 1, 0)
-WMText.Position = UDim2.new(0, 6, 0, 0)
-WMText.BackgroundTransparency = 1
-WMText.Text = "MonHub YBA " .. player.Name .. " | 0 ms | 0 FPS"
-WMText.TextColor3 = Color3.fromRGB(255, 255, 255)
-WMText.Font = Enum.Font.GothamMedium
-WMText.TextSize = 12
-WMText.TextXAlignment = Enum.TextXAlignment.Left
-WMText.Parent = WMFrame
-
-local BlockTimerGui = Instance.new("ScreenGui")
-BlockTimerGui.Name = "PrideBlockTimer"
-BlockTimerGui.ResetOnSpawn = false
-BlockTimerGui.Parent = player:WaitForChild("PlayerGui")
-
-local BTRect = Instance.new("Frame")
-BTRect.Size = UDim2.new(0, 150, 0, 30)
-BTRect.Position = UDim2.new(0.5, -75, 0, 35)
-BTRect.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-BTRect.BackgroundTransparency = 0.5
-BTRect.BorderSizePixel = 0
-BTRect.Visible = false
-BTRect.Parent = BlockTimerGui
-local btCorner = Instance.new("UICorner")
-btCorner.CornerRadius = UDim.new(0, 15)
-btCorner.Parent = BTRect
-
-local BTText = Instance.new("TextLabel")
-BTText.Size = UDim2.new(1, 0, 1, 0)
-BTText.BackgroundTransparency = 1
-BTText.Text = "Barrage"
-BTText.TextColor3 = Color3.new(1, 0.3, 0.3)
-BTText.Font = Enum.Font.GothamBold
-BTText.TextSize = 14
-BTText.Parent = BTRect
-
-if Pride.Barrage then Pride.Barrage.SetUI(BTText, BTRect) end
-
+-- ===== Hide Nick =====
 local function hideNick()
     local targetName = player.Name
     local replacement = config.HideNick_Text
@@ -1454,7 +1466,7 @@ local function disableHideNick()
 end
 if config.HideNick_Enabled then enableHideNick() end
 
--- ===== FPS counter + watermark every 2s =====
+-- ===== FPS + watermark =====
 local fpsFrames = 0
 local fpsLast = os.clock()
 RunService.RenderStepped:Connect(function()
@@ -1482,7 +1494,7 @@ task.spawn(function()
             fpsFrames = 0
             fpsLast = now
             local ping = getPingData()
-            WMText.Text = string.format("MonHub YBA %s | %d ms | %d FPS", player.Name, math.floor(ping), fps)
+            WMText.Text = string.format("Pride Hub %s | %d ms | %d FPS", player.Name, math.floor(ping), fps)
         end
     end
 end)
@@ -1523,6 +1535,10 @@ task.spawn(function()
             Pride.Barrage.UpdateUI()
         end
         if Pride.AutoBlock then Pride.AutoBlock.Check() end
+        if config.SFE_Enabled and Pride.SFE then
+            if Pride.SFE.Check then Pride.SFE.Check() end
+            if config.SFE_Spam and Pride.SFE.Spam then Pride.SFE.Spam() end
+        end
     end
 end)
 
@@ -1574,6 +1590,50 @@ task.spawn(function()
                 for _, data in ipairs(oldBoxingTracks) do pcall(function() data.track:Stop() end) end
                 oldBoxingTracks = {}
             end
+        end
+    end
+end)
+
+task.spawn(function()
+    while task.wait(0.25) do
+        if config.OldSP_Enabled then
+            local char = player.Character
+            if char then
+                local hum = char:FindFirstChildOfClass("Humanoid")
+                if hum then
+                    for _, track in ipairs(hum:GetPlayingAnimationTracks()) do
+                        local id = tostring(track.Animation.AnimationId)
+                        if id:find(OldSP_UserAnimId) then
+                            if not oldSPTrack or not oldSPTrack.IsPlaying then
+                                local anim = Instance.new("Animation")
+                                anim.AnimationId = OldSP_UserAnimId
+                                oldSPTrack = hum:LoadAnimation(anim)
+                                oldSPTrack:Play()
+                            end
+                        end
+                    end
+                end
+                local standMorph = getStandMorph()
+                if standMorph then
+                    local sHum = standMorph:FindFirstChildOfClass("Humanoid")
+                    if sHum then
+                        for _, track in ipairs(sHum:GetPlayingAnimationTracks()) do
+                            local id = tostring(track.Animation.AnimationId)
+                            if id:find(OldSP_StandAnimId) then
+                                if not oldSPStandTrack or not oldSPStandTrack.IsPlaying then
+                                    local anim = Instance.new("Animation")
+                                    anim.AnimationId = OldSP_StandAnimId
+                                    oldSPStandTrack = sHum:LoadAnimation(anim)
+                                    oldSPStandTrack:Play()
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        else
+            if oldSPTrack then pcall(function() oldSPTrack:Stop() end) oldSPTrack = nil end
+            if oldSPStandTrack then pcall(function() oldSPStandTrack:Stop() end) oldSPStandTrack = nil end
         end
     end
 end)
@@ -1636,7 +1696,7 @@ _G.PrideHubUnload = function()
     if Pride.TeleportSpots then pcall(Pride.TeleportSpots.Cleanup) end
     if FlyState.Enabled then disableFly() end
     setNoclip(false)
-    if chamsConn then chamsConn:Disconnect() chamsConn = nil end
+    if selfChamsConn then selfChamsConn:Disconnect() selfChamsConn = nil end
     if standPilotFogConn then standPilotFogConn:Disconnect() standPilotFogConn = nil end
     for _, conn in ipairs(connections) do pcall(function() conn:Disconnect() end) end
     connections = {}
