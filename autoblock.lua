@@ -4,7 +4,6 @@ Pride.AutoBlock = {}
 local Stats = game:GetService("Stats")
 
 Pride.AutoBlock.Timings = {
-    -- старые (сохранены) + radius
     ["4812642386"] = { delay = 462, hold = 500, radius = 60 },
     ["4096014941"] = { delay = 295, hold = 500, radius = 23 },
     ["4095625816"] = { delay = 205, hold = 500, radius = 23 },
@@ -21,7 +20,6 @@ Pride.AutoBlock.Timings = {
     ["4608512208"] = { delay = 242, hold = 970, radius = 25 },
     ["4595562165"] = { delay = 205, hold = 500, radius = 25 },
     ["11886825775"] = { delay = 159, hold = 400, radius = 23 },
-    -- новые из JSON
     ["4095589649"] = { delay = 0, hold = 500, radius = 28 },
     ["4095590714"] = { delay = 0, hold = 500, radius = 28 },
     ["4095591763"] = { delay = 0, hold = 500, radius = 18 },
@@ -180,12 +178,6 @@ local function pressF(delayMs, holdMs)
     end)
 end
 
-local function getRoot(model)
-    return model:FindFirstChild("HumanoidRootPart")
-        or model:FindFirstChild("UpperTorso")
-        or model:FindFirstChild("Torso")
-end
-
 local function scanAnimator(animator, ownerKey, isFriendOwner, ignoreFriends, dist)
     if not animator or not animator.Parent then return false end
     local ok, tracks = pcall(function() return animator:GetPlayingAnimationTracks() end)
@@ -200,8 +192,8 @@ local function scanAnimator(animator, ownerKey, isFriendOwner, ignoreFriends, di
             local timing = Pride.AutoBlock.Timings[id]
             if timing then
                 if isFriendOwner and ignoreFriends then return false end
-                if dist and timing.radius and dist > timing.radius then
-                    -- вне радиуса — пропускаем
+                local radius = timing.radius or 23
+                if dist and dist > radius then
                 else
                     local remaining = (track.Length or 0) - (track.TimePosition or 0)
                     if remaining > 0.05 then
@@ -209,7 +201,7 @@ local function scanAnimator(animator, ownerKey, isFriendOwner, ignoreFriends, di
                         if not playedAnims[key] then
                             playedAnims[key] = true
                             busy = true
-                            local holdMs = (Pride.Config and Pride.Config.AutoBlock_HoldMs) or timing.hold or 500
+                            local holdMs = timing.hold or (Pride.Config and Pride.Config.AutoBlock_HoldMs) or 500
                             pressF(timing.delay, holdMs)
                             return true
                         end
