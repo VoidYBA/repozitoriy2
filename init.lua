@@ -103,7 +103,8 @@ local config = {
     Aim_Bind = false,
     Aim_Mode = "Default",
     Aim_Key = "Q",
-    Aim_Part = "HumanoidRootPart"
+    Aim_Part = "HumanoidRootPart",
+    SkinChanger_Enabled = true
 }
 
 local configPath = "PrideHub_V13_Config.json"
@@ -1293,25 +1294,33 @@ VisSection11:Toggle({ Title = "Enable Boost FPS", Value = config.BoostFPS_Enable
 end })
 
 if Pride.SkinChanger then
-    local skinTabSection = SkinChangerTab:Section({ Title = "Select Stand" })
-    skinTabSection:Dropdown({
-        Title = "Stand",
-        Values = Pride.SkinChanger.GetStandNames(),
-        Default = Pride.SkinChanger.GetStandNames()[1],
-        Callback = function(selected)
-            Pride.SkinChanger.ApplyByStand(selected)
+    local skinTabSection = SkinChangerTab:Section({ Title = "Skin Changer" })
+    skinTabSection:Toggle({
+        Title = "Enable Skin Changer",
+        Value = config.SkinChanger_Enabled,
+        Callback = function(v)
+            config.SkinChanger_Enabled = v
+            Pride.SkinChanger.SetActive(v)
+            saveConfig()
         end,
     })
 
-    local skinButtonsSection = SkinChangerTab:Section({ Title = "Skins" })
-    for _, skin in ipairs(Pride.SkinChanger.SKINS_CONFIG) do
-        local hasId = skin.Id and skin.Id ~= ""
-        skinButtonsSection:Button({
-            Title = hasId and skin.Name or (skin.Name .. " — No skin yet"),
-            Callback = function()
-                Pride.SkinChanger.Apply(skin.Name)
-            end,
-        })
+    local skinStandNames = Pride.SkinChanger.GetStandNames()
+    local skinsByStand = Pride.SkinChanger.GetSkinsByStand()
+
+    for _, standName in ipairs(skinStandNames) do
+        local section = SkinChangerTab:Section({ Title = standName })
+        local skins = skinsByStand[standName]
+        if skins and #skins > 0 then
+            for _, skin in ipairs(skins) do
+                section:Button({
+                    Title = skin.Name,
+                    Callback = function()
+                        Pride.SkinChanger.Apply(skin.Name)
+                    end,
+                })
+            end
+        end
     end
 
     local skinOrigBtn = SkinChangerTab:Section({ Title = "Reset" })
@@ -1595,429 +1604,62 @@ RunService.Heartbeat:Connect(function(dt)
     if char then
         local hum = char:FindFirstChildOfClass("Humanoid")
         if config.Invis_Enabled and hum then
-            for _, track in ipairs(hum:GetPlayingAnimationTracks()) do
-                if track.Animation.AnimationId ~= InvisAnimId then track:Stop(0) end
-            end
-            if not invisTrack or not invisTrack.IsPlaying then
-                local anim = Instance.new("Animation")
-                anim.AnimationId = InvisAnimId
-                invisTrack = hum:LoadAnimation(anim)
-                invisTrack.Looped = true
-                invisTrack:Play()
-                invisTrack:AdjustWeight(1, 0)
-            end
-            invisTrack.TimePosition = 0.3
-        end
-        if config.IdleEnabled and hum then
-            local hrp = char:FindFirstChild("HumanoidRootPart")
-            if hrp then
-                if hum.MoveDirection.Magnitude > 0.1 or hum.JumpPower > 0 then
-                    idleTimer = 0
-                    if idleTrack then idleTrack:Stop() idleTrack = nil idlePlaying = false end
-                else
-                    idleTimer = idleTimer + dt
-                    if idleTimer >= config.IdleTime and not idlePlaying then
-                        if not idleTrack then
-                            local anim = Instance.new("Animation")
-                            anim.AnimationId = config.IdleAnimId
-                            idleTrack = hum:LoadAnimation(anim)
-                            idleTrack.Looped = true
-                        end
-                        idleTrack:Play()
-                        idleTrack:AdjustWeight(1, 0)
-                        idlePlaying = true
-                    end
-                    if idlePlaying and idleTrack then
-                        idleTrack:AdjustWeight(1, 0)
-                        if not idleTrack.IsPlaying then idleTrack:Play() end
-                    end
-                end
-            end
-        else
-            if idlePlaying and idleTrack then
-                idleTrack:Stop() idleTrack = nil idlePlaying = false
-            end
-        end
-        if config.OldSP_Enabled then
-            local standMorph = getStandMorph()
-            if standMorph then
-                local hum = standMorph:FindFirstChildOfClass("Humanoid")
-                if hum then
-                    if not oldSPStandTrack or not oldSPStandTrack.IsPlaying then
-                        if oldSPStandTrack then oldSPStandTrack:Stop() end
-                        local anim = Instance.new("Animation")
-                        anim.AnimationId = OldSP_StandAnimId
-                        oldSPStandTrack = hum:LoadAnimation(anim)
-                        oldSPStandTrack.Looped = true
-                        oldSPStandTrack:Play()
-                        oldSPStandTrack:AdjustWeight(1, 0)
-                    end
-                end
-                if char then
-                    local hum2 = char:FindFirstChildOfClass("Humanoid")
-                    if hum2 then
-                        if not oldSPTrack or not oldSPTrack.IsPlaying then
-                            if oldSPTrack then oldSPTrack:Stop() end
-                            local anim = Instance.new("Animation")
-                            anim.AnimationId = OldSP_UserAnimId
-                            oldSPTrack = hum2:LoadAnimation(anim)
-                            oldSPTrack.Looped = true
-                            oldSPTrack:Play()
-                            oldSPTrack:AdjustWeight(1, 0)
-                        end
-                    end
-                end
-            else
-                if oldSPTrack then oldSPTrack:Stop() oldSPTrack = nil end
-                if oldSPStandTrack then oldSPStandTrack:Stop() oldSPStandTrack = nil end
-            end
-        end
-    end
-    if config.Tracker_Enabled then
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= player and p.Character then
-                local hrp = p.Character:FindFirstChild("HumanoidRootPart")
-                if hrp then
-                    local screenPos, onScreen = camera:WorldToViewportPoint(hrp.Position)
-                    if onScreen then
-                        if not trackers[p] then
-                            trackers[p] = Drawing.new("Line")
-                            trackers[p].Thickness = 2
-                            trackers[p].Color = Color3.fromRGB(160, 80, 255)
-                            trackers[p].Transparency = 1
-                        end
-                        trackers[p].From = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y)
-                        trackers[p].To = Vector2.new(screenPos.X, screenPos.Y)
-                        trackers[p].Visible = true
-                    else
-                        if trackers[p] then trackers[p].Visible = false end
-                    end
-                end
-            end
-        end
-        for p, line in pairs(trackers) do
-            if not p.Character or not p.Character:FindFirstChild("HumanoidRootPart") then
-                line.Visible = false
-            end
-        end
-    else
-        for p, line in pairs(trackers) do
-            line:Remove()
-            trackers[p] = nil
-        end
-    end
-    if config.ItemESP_Enabled then
-        local spawns = Workspace:FindFirstChild("Item_Spawns")
-        local itemsFolder = spawns and spawns:FindFirstChild("Items")
-        if itemsFolder then
-            for _, model in ipairs(itemsFolder:GetChildren()) do
-                if model:IsA("Model") then
-                    local prox = model:FindFirstChildWhichIsA("ProximityPrompt", true)
-                    local itemName = prox and prox.ObjectText and prox.ObjectText ~= "" and prox.ObjectText or model.Name
-                    local box = itemESPObjects[model]
-                    if not box or not box.ad or not box.ad.Parent then
-                        if box then
-                            if box.ad then box.ad:Destroy() end
-                            if box.bb then box.bb:Destroy() end
-                        end
-                        local root = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
-                        if root then
-                            local ad = Instance.new("BoxHandleAdornment")
-                            ad.Size = root.Size + Vector3.new(0.5, 0.5, 0.5)
-                            ad.Adornee = root
-                            ad.AlwaysOnTop = true
-                            ad.ZIndex = 5
-                            ad.Transparency = 0.4
-                            ad.Color3 = Color3.fromRGB(255, 255, 0)
-                            ad.Parent = root
-                            local bb = Instance.new("BillboardGui")
-                            bb.Size = UDim2.new(0, 150, 0, 20)
-                            bb.StudsOffset = Vector3.new(0, 2, 0)
-                            bb.AlwaysOnTop = true
-                            bb.Parent = root
-                            local tl = Instance.new("TextLabel")
-                            tl.Size = UDim2.new(1, 0, 1, 0)
-                            tl.BackgroundTransparency = 1
-                            tl.Text = itemName
-                            tl.TextColor3 = Color3.fromRGB(255, 255, 0)
-                            tl.TextSize = 14
-                            tl.Font = Enum.Font.GothamBold
-                            tl.Parent = bb
-                            itemESPObjects[model] = { ad = ad, bb = bb, tl = tl }
-                        end
-                    else
-                        if box.tl then box.tl.Text = itemName end
-                    end
-                end
-            end
-        end
-        for model, data in pairs(itemESPObjects) do
-            if not model or not model.Parent then
-                if data.ad then data.ad:Destroy() end
-                if data.bb then data.bb:Destroy() end
-                itemESPObjects[model] = nil
-            end
-        end
-    else
-        for model, data in pairs(itemESPObjects) do
-            if data.ad then data.ad:Destroy() end
-            if data.bb then data.bb:Destroy() end
-            itemESPObjects[model] = nil
-        end
-    end
-    if config.SFE_Enabled and Pride.SFE then Pride.SFE.Apply() end
-end)
-
-RunService.RenderStepped:Connect(function()
-    if config.FOV_Enabled then
-        if camera.FieldOfView ~= config.FOV_Value then
-            camera.FieldOfView = config.FOV_Value
+            if hum.WalkSpeed ~= 0 then hum.WalkSpeed = 0 end
         end
     end
 end)
 
-task.spawn(function()
-    while task.wait(3) do
-        if config.SFE_Enabled and config.SFE_Spam and Pride.SFE then
-            Pride.SFE.SpamKeys()
+if _G.PrideCreateCooldown == nil then
+    _G.PrideCreateCooldown = function(name, duration, maxCooldown, isCooldown)
+        local playerGui = player:FindFirstChild("PlayerGui")
+        if not playerGui then return end
+        local hud = playerGui:FindFirstChild("HUD")
+        if not hud then return end
+        local cooldowns = hud:FindFirstChild("Cooldowns")
+        if not cooldowns then return end
+        local frame = cooldowns:FindFirstChild("Frame")
+        if not frame then return end
+        local cdFrame = frame:FindFirstChild(name)
+        if not cdFrame then
+            cdFrame = Instance.new("Frame")
+            cdFrame.Name = name
+            cdFrame.Parent = frame
         end
-    end
-end)
-
-UserInputService.InputBegan:Connect(function(input, gp)
-    if gp or input.KeyCode == Enum.KeyCode.LeftControl or input.KeyCode == Enum.KeyCode.LeftShift then return end
-    if input.KeyCode == Enum.KeyCode.E then
-        if Pride.Barrage then
-            Pride.Barrage.SetHoldingE(true)
-            Pride.Barrage.TriggerRestart()
+        cdFrame.Visible = true
+        local cdVal = cdFrame:FindFirstChild("Cooldown")
+        if not cdVal then
+            cdVal = Instance.new("NumberValue")
+            cdVal.Name = "Cooldown"
+            cdVal.Parent = cdFrame
         end
-    end
-    if input.KeyCode == Enum.KeyCode[config.FlyKey] then
-        config.Fly_Enabled = not config.Fly_Enabled
-        if config.Fly_Enabled then enableFly() else disableFly() end
-        saveConfig()
-        return
-    end
-    if input.KeyCode == Enum.KeyCode[config.HideGuiKey] then
-        Window:Toggle()
-        return
-    end
-    if input.KeyCode == Enum.KeyCode[config.Key] then doShuffle() end
-    if input.KeyCode == Enum.KeyCode[SP_T_KEY] then doSpin() end
-    if config.Aim_Enabled and config.Aim_Bind and input.KeyCode == Enum.KeyCode[config.Aim_Key] then
-        aimActive = true
-    end
-end)
-
-UserInputService.InputEnded:Connect(function(input, gp)
-    if input.KeyCode == Enum.KeyCode.E then
-        if Pride.Barrage then Pride.Barrage.SetHoldingE(false) end
-    end
-    if config.Aim_Enabled and config.Aim_Bind and input.KeyCode == Enum.KeyCode[config.Aim_Key] then
-        aimActive = false
-        if config.Aim_Mode == "Silent" and originalAimCFrame then
-            camera.CFrame = originalAimCFrame
-        end
-    end
-end)
-
-local function getClosestTarget()
-    local char = player.Character
-    if not char then return nil end
-    local myHrp = char:FindFirstChild("HumanoidRootPart")
-    if not myHrp then return nil end
-    local closest = math.huge
-    local target = nil
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= player and p.Character then
-            local tHrp = p.Character:FindFirstChild("HumanoidRootPart")
-            if tHrp then
-                local hum = p.Character:FindFirstChildOfClass("Humanoid")
-                if hum and hum.Health > 0 then
-                    local part = p.Character:FindFirstChild(config.Aim_Part) or tHrp
-                    if part then
-                        local dist = (part.Position - myHrp.Position).Magnitude
-                        if dist < closest and dist < 500 then
-                            closest = dist
-                            target = part
-                        end
-                    end
+        cdVal.Value = duration
+        if not isCooldown then
+            task.spawn(function()
+                local startTime = tick()
+                while tick() - startTime < duration do
+                    task.wait(0.05)
+                    cdVal.Value = math.max(0, duration - (tick() - startTime))
                 end
-            end
+                cdVal.Value = 0
+                cdFrame.Visible = false
+            end)
         end
-    end
-    return target
-end
-
-RunService.RenderStepped:Connect(function()
-    if not config.Aim_Enabled then return end
-    if config.Aim_Bind and not aimActive then return end
-    local target = getClosestTarget()
-    if not target then return end
-    local targetPos = target.Position
-    if config.Aim_Predict then
-        local velocity = target.AssemblyLinearVelocity
-        local ping = player:GetNetworkPing()
-        targetPos = targetPos + velocity * ping * 2
-    end
-    if config.Aim_Mode == "Default" then
-        local myHrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-        if myHrp then
-            local myPos = camera.CFrame.Position
-            camera.CFrame = CFrame.lookAt(myPos, targetPos)
-        end
-    elseif config.Aim_Mode == "Silent" then
-        originalAimCFrame = camera.CFrame
-        camera.CFrame = CFrame.lookAt(camera.CFrame.Position, targetPos)
-    end
-end)
-
-_G.PrideCreateCooldown = function(abilityName, cooldownDuration, duration, isFake)
-    local playerGui = player:WaitForChild("PlayerGui")
-    local hud = playerGui:WaitForChild("HUD", 5)
-    if not hud then return end
-    local cooldowns = hud:WaitForChild("Cooldowns", 5)
-    if not cooldowns then return end
-    local cooldownsFrame = cooldowns:WaitForChild("Frame", 5)
-    if not cooldownsFrame then return end
-    local existing = cooldownsFrame:FindFirstChild(abilityName)
-    if existing then existing:Destroy() end
-    local moveStack = Instance.new("ImageButton")
-    moveStack.Name = abilityName
-    moveStack.Size = UDim2.new(0.193, 0, 0.076, 0)
-    moveStack.Position = UDim2.new(0.806, 0, 0.796, 0)
-    moveStack.BackgroundTransparency = 1
-    moveStack.Image = "rbxassetid://10041182185"
-    moveStack.ImageColor3 = Color3.new(1, 1, 1)
-    moveStack.ScaleType = Enum.ScaleType.Stretch
-    moveStack.SliceCenter = Rect.new(190, 78, 504, 78)
-    moveStack.Parent = cooldownsFrame
-    local skillName = Instance.new("TextLabel")
-    skillName.Name = "SkillName"
-    skillName.Size = UDim2.new(0.973, 0, 0.41, 0)
-    skillName.Position = UDim2.new(0.174, 0, 0.1, 0)
-    skillName.AnchorPoint = Vector2.new(0.5, 0)
-    skillName.BackgroundTransparency = 1
-    skillName.Text = abilityName
-    skillName.TextColor3 = Color3.new(1, 1, 1)
-    skillName.Font = Enum.Font.TitilliumWeb
-    skillName.TextSize = 27
-    skillName.TextXAlignment = Enum.TextXAlignment.Right
-    skillName.Parent = moveStack
-    local cooldownText = Instance.new("TextLabel")
-    cooldownText.Name = "CooldownText"
-    cooldownText.Size = UDim2.new(0.195, 0, 0.41, 0)
-    cooldownText.Position = UDim2.new(0.785, 0, 0.1, 0)
-    cooldownText.AnchorPoint = Vector2.new(0.5, 0)
-    cooldownText.BackgroundTransparency = 1
-    cooldownText.Text = ""
-    cooldownText.TextColor3 = Color3.new(1, 0.384, 0.341)
-    cooldownText.Font = Enum.Font.TitilliumWeb
-    cooldownText.TextSize = 35
-    cooldownText.TextXAlignment = Enum.TextXAlignment.Left
-    cooldownText.Parent = moveStack
-    local indicatorShadow = Instance.new("ImageLabel")
-    indicatorShadow.Size = UDim2.new(0.675, 0, 0.148, 0)
-    indicatorShadow.Position = UDim2.new(0.487, 0, 0.748, 0)
-    indicatorShadow.AnchorPoint = Vector2.new(0.5, 1)
-    indicatorShadow.BackgroundTransparency = 1
-    indicatorShadow.Image = "rbxassetid://10041197582"
-    indicatorShadow.ImageColor3 = Color3.new(0, 0, 0)
-    indicatorShadow.ScaleType = Enum.ScaleType.Stretch
-    indicatorShadow.Parent = moveStack
-    local indicatorFrame = Instance.new("ImageLabel")
-    indicatorFrame.Size = UDim2.new(0.675, 0, 0.148, 0)
-    indicatorFrame.Position = UDim2.new(0.487, 0, 0.748, 0)
-    indicatorFrame.AnchorPoint = Vector2.new(0.5, 1)
-    indicatorFrame.BackgroundTransparency = 1
-    indicatorFrame.ImageColor3 = Color3.new(0, 0, 0)
-    indicatorFrame.ImageTransparency = 1
-    indicatorFrame.Parent = moveStack
-    local indicator = Instance.new("ImageLabel")
-    indicator.Size = UDim2.new(1, 0, 1, 0)
-    indicator.BackgroundTransparency = 1
-    indicator.Image = "rbxassetid://10041197582"
-    indicator.ImageColor3 = Color3.new(1, 1, 1)
-    indicator.ScaleType = Enum.ScaleType.Slice
-    indicator.SliceCenter = Rect.new(3, 6, 497, 6)
-    indicator.Parent = indicatorFrame
-    local startTime = tick()
-    local conn
-    conn = RunService.RenderStepped:Connect(function()
-        local elapsed = tick() - startTime
-        local alpha = 1 - math.clamp(elapsed / cooldownDuration, 0, 1)
-        indicator.Size = UDim2.new(alpha, 0, 1, 0)
-        local remTime = math.clamp(cooldownDuration - elapsed, 0, cooldownDuration)
-        if remTime > 0 then
-            cooldownText.Text = tostring(math.ceil(remTime))
-        else
-            cooldownText.Text = ""
-        end
-        if alpha <= 0 then
-            conn:Disconnect()
-            moveStack:Destroy()
-        end
-    end)
-    table.insert(connections, conn)
-    if isFake then
-        task.delay(duration, function()
-            if moveStack and moveStack.Parent then moveStack:Destroy() end
-        end)
     end
 end
 
 _G.PrideHubUnload = function()
-    for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
-    if Window then Window:Destroy() end
-    if WatermarkGui then WatermarkGui:Destroy() end
-    if BlockTimerGui then BlockTimerGui:Destroy() end
-    if hideNickConn then pcall(function() hideNickConn:Disconnect() end) end
-    for p, line in pairs(trackers) do line:Remove() end
-    for model, data in pairs(itemESPObjects) do
-        if data.ad then data.ad:Destroy() end
-        if data.bb then data.bb:Destroy() end
+    if Pride.SkinChanger then pcall(Pride.SkinChanger.Cleanup) end
+    if Pride.Finishers then pcall(Pride.Finishers.Cleanup) end
+    if Pride.Emotes then pcall(Pride.Emotes.Cleanup) end
+    if Pride.AutoFarm then pcall(Pride.AutoFarm.Cleanup) end
+    if Pride.AutoSell then pcall(Pride.AutoSell.Cleanup) end
+    if Pride.AutoBuy then pcall(Pride.AutoBuy.Cleanup) end
+    if Pride.ThreeDOff then pcall(Pride.ThreeDOff.Cleanup) end
+    if Pride.StandPilot then pcall(Pride.StandPilot.Cleanup) end
+    for _, conn in ipairs(connections) do
+        pcall(function() conn:Disconnect() end)
     end
-    for _, data in ipairs(oldBoxingTracks) do pcall(function() data.track:Stop() end) end
-    oldBoxingTracks = {}
-    if Pride.AutoFarm then Pride.AutoFarm.Cleanup() end
-    if Pride.AutoSell then Pride.AutoSell.Cleanup() end
-    if Pride.AutoBuy then Pride.AutoBuy.Cleanup() end
-    if Pride.ThreeDOff then Pride.ThreeDOff.Cleanup() end
-    if Pride.SFE then Pride.SFE.Clear() end
-    if Pride.Barrage then Pride.Barrage.Reset() end
-    if Pride.ESP then
-        if Pride.ESP.Cleanup then Pride.ESP.Cleanup() elseif Pride.ESP.ClearAll then Pride.ESP.ClearAll() end
-    end
-    if Pride.SkinChanger then Pride.SkinChanger.Cleanup() end
-    if Pride.Finishers then Pride.Finishers.Cleanup() end
-    if Pride.Emotes then Pride.Emotes.Cleanup() end
-    if Pride.StandPilot then Pride.StandPilot.Cleanup() end
-    if noclipConnection then pcall(function() noclipConnection:Disconnect() end) end
-    if infJumpConn then pcall(function() infJumpConn:Disconnect() end) end
-    if aspectConn then pcall(function() aspectConn:Disconnect() end) end
-    pcall(clearChowderDecals)
+    connections = {}
 end
 
-local function applyFPSCap(cap)
-    if setfpscap then pcall(setfpscap, cap) end
-end
-applyFPSCap(AutofarmConfig.FPSCap)
-
-_G.VoidYBAFarm = {
-    gui = nil,
-    cleanup = function()
-        if Pride.AutoFarm then Pride.AutoFarm.Cleanup() end
-        if Pride.AutoSell then Pride.AutoSell.Cleanup() end
-        if Pride.AutoBuy then Pride.AutoBuy.Cleanup() end
-        if Pride.ThreeDOff then Pride.ThreeDOff.Cleanup() end
-        if Pride.SFE then Pride.SFE.Clear() end
-        if Pride.SkinChanger then Pride.SkinChanger.Cleanup() end
-        if Pride.Finishers then Pride.Finishers.Cleanup() end
-        if Pride.Emotes then Pride.Emotes.Cleanup() end
-        if Pride.StandPilot then Pride.StandPilot.Cleanup() end
-        if Pride.ESP then
-            if Pride.ESP.Cleanup then Pride.ESP.Cleanup() elseif Pride.ESP.ClearAll then Pride.ESP.ClearAll() end
-        end
-        pcall(clearChowderDecals)
-    end,
-}
+return Pride
