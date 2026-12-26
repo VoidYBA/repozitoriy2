@@ -1,72 +1,157 @@
 Pride = Pride or {}
 Pride.SFE = {}
 
-Pride.SFE.Targets = {}
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
 
-function Pride.SFE.SetTargets(selectedNames)
-    Pride.SFE.Targets = {}
-    local Players = Pride.Players
-    for _, name in ipairs(selectedNames) do
-        local p = Players:FindFirstChild(name)
-        if p then Pride.SFE.Targets[p] = true end
+local enabled = false
+local targets = {}
+local connections = {}
+local tweenThread = nil
+
+local function getMyRoot()
+    local char = LocalPlayer.Character
+    return char and char:FindFirstChild("HumanoidRootPart") or nil
+end
+
+local function getTargetModel(name)
+    local living = Workspace:FindFirstChild("Living")
+    if not living then return nil end
+    local model = living:FindFirstChild(name)
+    if model then return model end
+    return Players:FindFirstChild(name) and Players[name].Character or nil
+end
+
+local function expandHitbox(model)
+    if not model then return nil end
+    local root = model:FindFirstChild("LowerTorso") or model:FindFirstChild("HumanoidRootPart")
+    if not root then return nil end
+    local sphere = Instance.new("Part")
+    sphere.Name = "SFE_Hitbox"
+    sphere.Shape = Enum.PartType.Ball
+    sphere.Size = Vector3.new(7000, 7000, 7000)
+    sphere.Transparency = 1
+    sphere.CanCollide = false
+    sphere.Massless = true
+    sphere.Anchored = true
+    sphere.Parent = Workspace
+    return sphere
+end
+
+local function teleportHitboxInFront(sphere)
+    if not sphere then return end
+    local myRoot = getMyRoot()
+    if not myRoot then return end
+    local cam = Workspace.CurrentCamera
+    local dir = cam and cam.CFrame.LookVector or myRoot.CFrame.LookVector
+    local flat = Vector3.new(dir.X, 0, dir.Z)
+    if flat.Magnitude < 0.01 then flat = Vector3.new(0, 0, -1) end
+    sphere.CFrame = CFrame.new(myRoot.Position + flat.Unit * 20)
+end
+
+local function followTarget(model, sphere)
+    if not model or not sphere then return end
+    local root = model:FindFirstChild("LowerTorso") or model:FindFirstChild("HumanoidRootPart")
+    if root then
+        sphere.CFrame = CFrame.new(root.Position)
     end
 end
 
-function Pride.SFE.Clear()
-    local Players = Pride.Players
-    for p, _ in pairs(Pride.SFE.Targets) do
-        if p.Character then
-            local lt = p.Character:FindFirstChild("LowerTorso")
-            if lt then
-                lt.Size = Vector3.new(2, 2, 1)
-                lt.Massless = false
+local function startLoop()
+    if tweenThread then return end
+    tweenThread = task.spawn(function()
+        while enabled do
+            task.wait(0.1)
+            for name, data in pairs(targets) do
+                if data.sphere and data.sphere.Parent then
+                    local model = getTargetModel(name)
+                    if model then
+                        followTarget(model, data.sphere)
+                    end
+                else
+                    local model = getTargetModel(name)
+                    if model then
+                        data.sphere = expandHitbox(model)
+                        if data.sphere then
+                            teleportHitboxInFront(data.sphere)
+                        end
+                    end
+                end
             end
         end
-    end
-    Pride.SFE.Targets = {}
+    end)
 end
 
-function Pride.SFE.Apply()
-    local config = Pride.Config
-    if not config or not config.SFE_Enabled then return end
-    local player = Pride.Player
-    for p, _ in pairs(Pride.SFE.Targets) do
-        if p.Character then
-            local lt = p.Character:FindFirstChild("LowerTorso")
-            if lt then
-                lt.Size = Vector3.new(300000, 300000, 300000)
-                lt.Massless = true
-                local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-                if hrp then
-                    p.Character:SetPrimaryPartCFrame(hrp.CFrame * CFrame.new(0, 5, 0))
+function Pride.SFE.Start()
+    if enabled then return end
+    enabled = true
+    startLoop()
+end
+
+function Pride.SFE.Stop()
+    if not enabled then return end
+    enabled = false
+    if tweenThread then
+        pcall(function() task.cancel(tweenThread) end)
+        tweenThread = nil
+    end
+    for _, data in pairs(targets) do
+        if data.sphere then
+            pcall(function() data.sphere:Destroy() end)
+            data.sphere = nil
+        end
+    end
+end
+
+function Pride.SFE.SetTargets(list)
+    targets = {}
+    for _, name in ipairs(list or {}) do
+        targets[name] = { sphere = nil }
+    end
+end
+
+function Pride.SFE.Check()
+    if not enabled then return end
+    for name, data in pairs(targets) do
+        if not data.sphere or not data.sphere.Parent then
+            local model = getTargetModel(name)
+            if model then
+                data.sphere = expandHitbox(model)
+                if data.sphere then
+                    teleportHitboxInFront(data.sphere)
                 end
             end
         end
     end
 end
 
-function Pride.SFE.SpamKeys()
-    local config = Pride.Config
-    if not config or not config.SFE_Enabled or not config.SFE_Spam then return end
-    local function press(keyStr)
-        pcall(function()
-            local keyCode = Enum.KeyCode[keyStr]
-            if VirtualInputManager then
-                VirtualInputManager:SendKeyEvent(true, keyCode, false, game)
-                task.wait(0.05)
-                VirtualInputManager:SendKeyEvent(false, keyCode, false, game)
-            else
-                keypress(keyCode)
-                task.wait(0.05)
-                keyrelease(keyCode)
-            end
-        end)
+function Pride.SFE.Spam()
+    if not enabled then return end
+    -- спамит T/Z/X, как ты просил
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+    local VIM = game:GetService("VirtualInputManager")
+    local function press(k)
+        VIM:SendKeyEvent(true, k, false, game)
+        task.wait(0.05)
+        VIM:SendKeyEvent(false, k, false, game)
     end
-    press("T")
-    task.wait(0.1)
-    press("Z")
-    task.wait(0.1)
-    press("X")
+    press(Enum.KeyCode.T)
+    press(Enum.KeyCode.Z)
+    press(Enum.KeyCode.X)
+end
+
+function Pride.SFE.Clear()
+    Pride.SFE.Stop()
+    targets = {}
+end
+
+function Pride.SFE.Cleanup()
+    Pride.SFE.Clear()
 end
 
 return Pride.SFE
