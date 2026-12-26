@@ -84,6 +84,8 @@ local config = {
     FOV_Enabled = false,
     AutoBlock_Radius = 15,
     AutoBlock_IgnoreFriends = false,
+    AutoBlock_PingComp = false,
+    AutoBlock_HoldMs = 500,
     FOV_Value = 70,
     AspectRatio_Enabled = false,
     AspectRatio_Value = 0.8,
@@ -109,6 +111,13 @@ local config = {
 
 local configPath = "PrideHub_V13_Config.json"
 
+local function normalizeKey(k)
+    if type(k) ~= "string" then return nil end
+    k = k:gsub("%s+", "")
+    if #k == 0 then return nil end
+    return k:sub(1,1):upper() .. k:sub(2):lower()
+end
+
 local function saveConfig()
     if writefile then
         pcall(function()
@@ -132,6 +141,10 @@ local function loadConfig()
                     config[k] = v
                 end
             end
+            if config.FlyKey then config.FlyKey = normalizeKey(config.FlyKey) or "Z" end
+            if config.Key then config.Key = normalizeKey(config.Key) or "C" end
+            if config.HideGuiKey then config.HideGuiKey = normalizeKey(config.HideGuiKey) or "K" end
+            if config.Aim_Key then config.Aim_Key = normalizeKey(config.Aim_Key) or "Q" end
         end)
     end
 end
@@ -171,6 +184,7 @@ local OldSP_UserAnimId = "rbxassetid://6048287117"
 local InvisAnimId = "rbxassetid://72675993856360"
 local SP_T_KEY = "T"
 local DEFAULT_WALKSPEED = 16
+local DEFAULT_JUMPPOWER = 50
 local currentWeatherIndex = 1
 local weatherValues = {"Sunny", "Rainy", "Foggy", "Snowy"}
 local originalFOV = camera.FieldOfView
@@ -224,13 +238,28 @@ local function hasBoxingGloves()
 end
 
 local function doShuffle()
-    if not config.Enabled then return end
-    if config.RequireGloves and not hasBoxingGloves() then return end
-    if tick() - lastDashTime < config.Cooldown then return end
+    if not config.Enabled then
+        if Pride.Notify then Pride.Notify("Shuffle", "MS Shuffle выключен", 2) end
+        return
+    end
+    if config.RequireGloves and not hasBoxingGloves() then
+        if Pride.Notify then Pride.Notify("Shuffle", "Нужны боксёрские перчатки", 2) end
+        return
+    end
+    if tick() - lastDashTime < config.Cooldown then
+        if Pride.Notify then Pride.Notify("Shuffle", "Cooldown", 1) end
+        return
+    end
     local character = player.Character
-    if not character then return end
+    if not character then
+        if Pride.Notify then Pride.Notify("Shuffle", "Нет персонажа", 2) end
+        return
+    end
     local hrp = character:FindFirstChild("HumanoidRootPart")
-    if not hrp then return end
+    if not hrp then
+        if Pride.Notify then Pride.Notify("Shuffle", "Нет HRP", 2) end
+        return
+    end
     lastDashTime = tick()
     shuffleBlockUntil = tick() + 0.15
     if _G.PrideCreateCooldown then
@@ -334,6 +363,12 @@ end
 local function enableFly()
     if FlyState.Enabled then return end
     FlyState.Enabled = true
+    local hum = getHumanoid()
+    if hum then
+        FlyState.OriginalWalkSpeed = hum.WalkSpeed
+        FlyState.OriginalJumpPower = hum.JumpPower
+        FlyState.OriginalUseJumpPower = hum.UseJumpPower
+    end
     for key in pairs(FlyState.Keys) do
         if UserInputService:IsKeyDown(Enum.KeyCode[key]) then FlyState.Keys[key] = 1 end
     end
@@ -395,7 +430,15 @@ local function disableFly()
     clearFlyConnections()
     disableFlyNoClip()
     local hum = getHumanoid()
-    if hum then hum.WalkSpeed = DEFAULT_WALKSPEED end
+    if hum then
+        hum.WalkSpeed = FlyState.OriginalWalkSpeed or DEFAULT_WALKSPEED
+        hum.JumpPower = FlyState.OriginalJumpPower or DEFAULT_JUMPPOWER
+        if FlyState.OriginalUseJumpPower ~= nil then
+            hum.UseJumpPower = FlyState.OriginalUseJumpPower
+        else
+            hum.UseJumpPower = true
+        end
+    end
 end
 
 local function setNoclip(state)
@@ -443,6 +486,7 @@ Pride.Camera = camera
 Pride.Drawing = Drawing
 Pride.SaveConfig = saveConfig
 Pride.LoadConfig = loadConfig
+Pride.NormalizeKey = normalizeKey
 Pride.GetStandMorph = getStandMorph
 Pride.HasBoxingGloves = hasBoxingGloves
 Pride.DoShuffle = doShuffle
@@ -460,6 +504,7 @@ Pride.LoadFriendsList = loadFriendsList
 Pride.SetIgnoreFriends = function(v) ignoreFriends = v config.AutoBlock_IgnoreFriends = v saveConfig() end
 Pride.GetIgnoreFriends = function() return ignoreFriends end
 Pride.DEFAULT_WALKSPEED = DEFAULT_WALKSPEED
+Pride.DEFAULT_JUMPPOWER = DEFAULT_JUMPPOWER
 Pride.OldSP_StandAnimId = OldSP_StandAnimId
 Pride.OldSP_UserAnimId = OldSP_UserAnimId
 Pride.InvisAnimId = InvisAnimId
@@ -795,10 +840,18 @@ Pride.SkinChanger = loadModule("skinchanger")
 Pride.Finishers = loadModule("finishers")
 Pride.Emotes = loadModule("emotes")
 Pride.StandPilot = loadModule("pilot")
+Pride.TeleportSpots = loadModule("teleportspots")
 
 if Pride.ESP then
     if Pride.ESP.Start then Pride.ESP.Start() end
     if Pride.ESP.Set then Pride.ESP.Set(config.ESP_Enabled) end
+end
+
+if config.Fly_Enabled then
+    task.spawn(function()
+        task.wait(0.5)
+        if not FlyState.Enabled then enableFly() end
+    end)
 end
 
 local PlayerTab = Window:Tab({ Title = "Player 🏃", Icon = "user" })
@@ -806,6 +859,7 @@ local ModifiersTab = Window:Tab({ Title = "Modifiers ✨", Icon = "sparkles" })
 local VisualsTab = Window:Tab({ Title = "Visuals 👁", Icon = "eye" })
 local AutofarmTab = Window:Tab({ Title = "Autofarm 🌾", Icon = "leaf" })
 local SkinChangerTab = Window:Tab({ Title = "Skin Changer 🎨", Icon = "palette" })
+local TeleportTab = Window:Tab({ Title = "Teleport 🌀", Icon = "map-pin" })
 local SettingsTab = Window:Tab({ Title = "Settings ⚙", Icon = "settings" })
 
 local ChowderTextures = {
@@ -942,11 +996,21 @@ local PlayerSection1 = PlayerTab:Section({ Title = "Move Stacking Boxing Shuffle
 PlayerSection1:Toggle({ Title = "Enable MS Shuffle", Value = config.Enabled, Callback = function(v) config.Enabled = v saveConfig() end })
 PlayerSection1:Toggle({ Title = "Require Gloves", Value = config.RequireGloves, Callback = function(v) config.RequireGloves = v saveConfig() end })
 PlayerSection1:Slider({ Title = "Cooldown", Min = 0.1, Max = 5, Step = 0.1, Default = config.Cooldown, Callback = function(v) config.Cooldown = v saveConfig() end })
-PlayerSection1:Input({ Title = "Shuffle Keybind", Value = config.Key, Placeholder = "Key", Callback = function(v) config.Key = v saveConfig() end })
+PlayerSection1:Input({ Title = "Shuffle Keybind", Value = config.Key, Placeholder = "Key", Callback = function(v)
+    config.Key = normalizeKey(v) or "C"
+    saveConfig()
+end })
 
 local PlayerSection2 = PlayerTab:Section({ Title = "Fly" })
-PlayerSection2:Toggle({ Title = "Enable Fly", Value = config.Fly_Enabled, Callback = function(v) config.Fly_Enabled = v if v then enableFly() else disableFly() end saveConfig() end })
-PlayerSection2:Input({ Title = "Fly Keybind", Value = config.FlyKey, Placeholder = "Key", Callback = function(v) config.FlyKey = v saveConfig() end })
+PlayerSection2:Toggle({ Title = "Enable Fly", Value = config.Fly_Enabled, Callback = function(v)
+    config.Fly_Enabled = v
+    if v then enableFly() else disableFly() end
+    saveConfig()
+end })
+PlayerSection2:Input({ Title = "Fly Keybind", Value = config.FlyKey, Placeholder = "Key", Callback = function(v)
+    config.FlyKey = normalizeKey(v) or "Z"
+    saveConfig()
+end })
 PlayerSection2:Toggle({ Title = "Fly NoClip", Value = config.Fly_NoClip, Callback = function(v) config.Fly_NoClip = v saveConfig() end })
 PlayerSection2:Slider({ Title = "Fly Speed", Min = 0.1, Max = 5, Step = 0.1, Default = config.Fly_Speed, Callback = function(v) config.Fly_Speed = v saveConfig() end })
 
@@ -1022,12 +1086,25 @@ PlayerSection6:Toggle({ Title = "Ignore Friends", Value = ignoreFriends, Callbac
     saveConfig()
 end })
 PlayerSection6:Toggle({ Title = "Auto Block on NPC", Value = config.AutoBlock_NPC, Callback = function(v) config.AutoBlock_NPC = v saveConfig() end })
-PlayerSection6:Slider({ Title = "Scan Radius (Studs)", Min = 5, Max = 50, Step = 1, Default = config.AutoBlock_Radius, Callback = function(v) config.AutoBlock_Radius = v saveConfig() end })
+PlayerSection6:Toggle({ Title = "Ping Compensation", Value = config.AutoBlock_PingComp or false, Callback = function(v)
+    config.AutoBlock_PingComp = v
+    saveConfig()
+end })
+PlayerSection6:Slider({ Title = "Hold F (ms)", Min = 100, Max = 1500, Step = 50, Default = config.AutoBlock_HoldMs or 500, Callback = function(v)
+    if Pride.AutoBlock and Pride.AutoBlock.SetHoldMs then
+        Pride.AutoBlock.SetHoldMs(v)
+    end
+    config.AutoBlock_HoldMs = v
+    saveConfig()
+end })
 
 local PlayerSection8 = PlayerTab:Section({ Title = "Aim" })
 PlayerSection8:Toggle({ Title = "Enable Aim", Value = config.Aim_Enabled, Callback = function(v) config.Aim_Enabled = v saveConfig() end })
 PlayerSection8:Toggle({ Title = "Aim Bind", Value = config.Aim_Bind, Callback = function(v) config.Aim_Bind = v saveConfig() end })
-PlayerSection8:Input({ Title = "Aim Keybind", Value = config.Aim_Key, Placeholder = "Key", Callback = function(v) config.Aim_Key = v saveConfig() end })
+PlayerSection8:Input({ Title = "Aim Keybind", Value = config.Aim_Key, Placeholder = "Key", Callback = function(v)
+    config.Aim_Key = normalizeKey(v) or "Q"
+    saveConfig()
+end })
 PlayerSection8:Toggle({ Title = "Predict", Value = config.Aim_Predict, Callback = function(v) config.Aim_Predict = v saveConfig() end })
 PlayerSection8:Dropdown({ Title = "Aim Mode", Values = {"Default", "Silent"}, Default = config.Aim_Mode, Callback = function(v) config.Aim_Mode = v saveConfig() end })
 PlayerSection8:Dropdown({ Title = "Aim Part", Values = {"HumanoidRootPart", "Head"}, Default = config.Aim_Part, Callback = function(v) config.Aim_Part = v saveConfig() end })
@@ -1119,6 +1196,18 @@ if Pride.StandPilot then
     StandPilotSection:Toggle({ Title = "Inf Pilot Range", Value = false, Callback = function(enabled)
         Pride.StandPilot.SetInfiniteRange(enabled)
     end })
+end
+
+if Pride.TeleportSpots then
+    local tpSection = TeleportTab:Section({ Title = "Teleport Spots" })
+    for _, spot in ipairs(Pride.TeleportSpots.GetSpots()) do
+        tpSection:Button({
+            Title = spot.Name,
+            Callback = function()
+                Pride.TeleportSpots.TeleportTo(spot.Name)
+            end,
+        })
+    end
 end
 
 local ModSection1 = ModifiersTab:Section({ Title = "Star Finger 360" })
@@ -1333,7 +1422,10 @@ if Pride.SkinChanger then
 end
 
 local SettingsSection = SettingsTab:Section({ Title = "GUI Settings" })
-SettingsSection:Input({ Title = "Hide GUI Keybind", Value = config.HideGuiKey, Callback = function(k) config.HideGuiKey = k saveConfig() end })
+SettingsSection:Input({ Title = "Hide GUI Keybind", Value = config.HideGuiKey, Callback = function(k)
+    config.HideGuiKey = normalizeKey(k) or "K"
+    saveConfig()
+end })
 
 local AutofarmSection1 = AutofarmTab:Section({ Title = "Farm Controls" })
 AutofarmSection1:Toggle({ Title = "Autofarm", Value = false, Callback = function(v)
@@ -1609,43 +1701,40 @@ RunService.Heartbeat:Connect(function(dt)
     end
 end)
 
-if _G.PrideCreateCooldown == nil then
-    _G.PrideCreateCooldown = function(name, duration, maxCooldown, isCooldown)
-        local playerGui = player:FindFirstChild("PlayerGui")
-        if not playerGui then return end
-        local hud = playerGui:FindFirstChild("HUD")
-        if not hud then return end
-        local cooldowns = hud:FindFirstChild("Cooldowns")
-        if not cooldowns then return end
-        local frame = cooldowns:FindFirstChild("Frame")
-        if not frame then return end
-        local cdFrame = frame:FindFirstChild(name)
-        if not cdFrame then
-            cdFrame = Instance.new("Frame")
-            cdFrame.Name = name
-            cdFrame.Parent = frame
+local function bindKeyHandler()
+    UserInputService.InputBegan:Connect(function(input, gp)
+        if gp then return end
+
+        local shuffleWanted = normalizeKey(config.Key) or "C"
+        if input.KeyCode == Enum.KeyCode[shuffleWanted] then
+            doShuffle()
+            return
         end
-        cdFrame.Visible = true
-        local cdVal = cdFrame:FindFirstChild("Cooldown")
-        if not cdVal then
-            cdVal = Instance.new("NumberValue")
-            cdVal.Name = "Cooldown"
-            cdVal.Parent = cdFrame
-        end
-        cdVal.Value = duration
-        if not isCooldown then
-            task.spawn(function()
-                local startTime = tick()
-                while tick() - startTime < duration do
-                    task.wait(0.05)
-                    cdVal.Value = math.max(0, duration - (tick() - startTime))
+
+        local flyWanted = normalizeKey(config.FlyKey) or "Z"
+        if input.KeyCode == Enum.KeyCode[flyWanted] then
+            if config.Fly_Enabled then
+                if FlyState.Enabled then
+                    disableFly()
+                else
+                    enableFly()
                 end
-                cdVal.Value = 0
-                cdFrame.Visible = false
-            end)
+            end
+            return
         end
-    end
+
+        local spinWanted = normalizeKey(SP_T_KEY) or "T"
+        if input.KeyCode == Enum.KeyCode[spinWanted] then
+            doSpin()
+            return
+        end
+    end)
 end
+
+task.spawn(function()
+    task.wait(1)
+    bindKeyHandler()
+end)
 
 _G.PrideHubUnload = function()
     if Pride.SkinChanger then pcall(Pride.SkinChanger.Cleanup) end
@@ -1656,6 +1745,9 @@ _G.PrideHubUnload = function()
     if Pride.AutoBuy then pcall(Pride.AutoBuy.Cleanup) end
     if Pride.ThreeDOff then pcall(Pride.ThreeDOff.Cleanup) end
     if Pride.StandPilot then pcall(Pride.StandPilot.Cleanup) end
+    if Pride.TeleportSpots then pcall(Pride.TeleportSpots.Cleanup) end
+    if FlyState.Enabled then disableFly() end
+    setNoclip(false)
     for _, conn in ipairs(connections) do
         pcall(function() conn:Disconnect() end)
     end
