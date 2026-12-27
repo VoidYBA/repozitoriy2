@@ -1198,6 +1198,27 @@ local function applyAppearancePart(char, part)
     end
 end
 
+local function applyAppearancePart(char, part)
+    if not char or not part then return end
+    if part:IsA("Shirt") or part:IsA("Pants") or part:IsA("ShirtGraphic") or part:IsA("BodyColors") then
+        local old = char:FindFirstChildOfClass(part.ClassName)
+        if old then old:Destroy() end
+        part.Parent = char
+    elseif part:IsA("Accessory") then
+        local at = part.AccessoryType
+        for _, c in ipairs(char:GetChildren()) do
+            if c:IsA("Accessory") and c.AccessoryType == at then
+                c:Destroy()
+            end
+        end
+        part.Parent = char
+    elseif part:IsA("CharacterMesh") then
+        local old = char:FindFirstChildOfClass("CharacterMesh")
+        if old then old:Destroy() end
+        part.Parent = char
+    end
+end
+
 StealSkinSection:Button({
     Title = "Steal Skin",
     Callback = function()
@@ -1225,7 +1246,8 @@ StealSkinSection:Button({
             Pride.Notify("Steal Skin", "Copying skin: " .. nick, 3)
             for _, part in ipairs(appearance:GetChildren()) do
                 task.wait(0.15)
-                pcall(function() applyAppearancePart(char, part:Clone()) end)
+                local cloned = part:Clone()
+                pcall(function() applyAppearancePart(char, cloned) end)
             end
             Pride.Notify("Steal Skin", "Done: " .. nick, 3)
         end)
@@ -1235,15 +1257,94 @@ StealSkinSection:Button({
 local ModSection1 = ModifiersTab:Section({ Title = "Star Finger 360" })
 ModSection1:Toggle({ Title = "Enable Star Finger 360", Value = config.SP_T_Enabled, Callback = function(v) config.SP_T_Enabled = v saveConfig() end })
 
-local ModSection2 = ModifiersTab:Section({ Title = "OLD YBA" })
-ModSection2:Toggle({ Title = "Old SP Enabled", Value = config.OldSP_Enabled, Callback = function(v)
-    config.OldSP_Enabled = v
-    if not v then
-        if oldSPTrack then oldSPTrack:Stop() oldSPTrack = nil end
-        if oldSPStandTrack then oldSPStandTrack:Stop() oldSPStandTrack = nil end
-    end
-    saveConfig()
-end })
+llocal ModSection2 = ModifiersTab:Section({ Title = "OLD YBA" })
+local oldSPThread = nil
+local oldSPEnabled = false
+
+local function stopOldSP()
+    oldSPEnabled = false
+    if oldSPThread then pcall(function() task.cancel(oldSPThread) end) oldSPThread = nil end
+    if oldSPTrack then pcall(function() oldSPTrack:Stop() end) oldSPTrack = nil end
+    if oldSPStandTrack then pcall(function() oldSPStandTrack:Stop() end) oldSPStandTrack = nil end
+end
+
+local function startOldSP()
+    stopOldSP()
+    oldSPEnabled = true
+    oldSPThread = task.spawn(function()
+        while oldSPEnabled do
+            task.wait(0.1)
+            local char = player.Character
+            if char then
+                local hum = char:FindFirstChildOfClass("Humanoid")
+                if hum then
+                    local animator = hum:FindFirstChildOfClass("Animator")
+                    if animator then
+                        local ok, tracks = pcall(function() return animator:GetPlayingAnimationTracks() end)
+                        if ok and tracks then
+                            for _, track in ipairs(tracks) do
+                                local id = ""
+                                pcall(function()
+                                    if track.Animation then id = tostring(track.Animation.AnimationId) end
+                                end)
+                                if id:find("16086513191") then
+                                    if not oldSPTrack or not oldSPTrack.IsPlaying then
+                                        pcall(function() track:Stop(0) end)
+                                        local anim = Instance.new("Animation")
+                                        anim.AnimationId = "rbxassetid://16086513191"
+                                        oldSPTrack = animator:LoadAnimation(anim)
+                                        oldSPTrack.Priority = Enum.AnimationPriority.Action
+                                        oldSPTrack.Looped = true
+                                        oldSPTrack:Play()
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                local standMorph = getStandMorph()
+                if standMorph then
+                    local sHum = standMorph:FindFirstChildOfClass("Humanoid")
+                    if sHum then
+                        local sAnimator = sHum:FindFirstChildOfClass("Animator")
+                        if sAnimator then
+                            local ok, tracks = pcall(function() return sAnimator:GetPlayingAnimationTracks() end)
+                            if ok and tracks then
+                                for _, track in ipairs(tracks) do
+                                    local id = ""
+                                    pcall(function()
+                                        if track.Animation then id = tostring(track.Animation.AnimationId) end
+                                    end)
+                                    if id:find("16093054803") then
+                                        if not oldSPStandTrack or not oldSPStandTrack.IsPlaying then
+                                            pcall(function() track:Stop(0) end)
+                                            local anim = Instance.new("Animation")
+                                            anim.AnimationId = "rbxassetid://16093054803"
+                                            oldSPStandTrack = sAnimator:LoadAnimation(anim)
+                                            oldSPStandTrack.Priority = Enum.AnimationPriority.Action
+                                            oldSPStandTrack.Looped = true
+                                            oldSPStandTrack:Play()
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end)
+end
+
+ModSection2:Toggle({
+    Title = "Old SP Enabled",
+    Value = config.OldSP_Enabled,
+    Callback = function(v)
+        config.OldSP_Enabled = v
+        if v then startOldSP() else stopOldSP() end
+        saveConfig()
+    end,
+})
 ModSection2:Toggle({ Title = "Old Boxing Move's", Value = config.OldBoxing_Enabled, Callback = function(v)
     config.OldBoxing_Enabled = v
     if not v then
@@ -1277,31 +1378,68 @@ end
 
 -- ===== Funny Run =====
 local FunnyRunSection = ModifiersTab:Section({ Title = "Funny Run" })
-FunnyRunSection:Toggle({ Title = "Enable Funny Run", Value = config.FunnyRun_Enabled, Callback = function(v)
-    config.FunnyRun_Enabled = v
-    if v then
-        if funnyRunConn then funnyRunConn:Disconnect() end
-        funnyRunConn = RunService.Heartbeat:Connect(function()
-            local char = player.Character
-            if not char then return end
-            local hum = char:FindFirstChildOfClass("Humanoid")
-            if not hum then return end
-            for _, track in ipairs(hum:GetPlayingAnimationTracks()) do
-                local id = tostring(track.Animation.AnimationId)
-                if id:find("16030132755") then
-                    track:Stop(0)
-                    local anim = Instance.new("Animation")
-                    anim.AnimationId = "rbxassetid://72675755818011"
-                    local newTrack = hum:LoadAnimation(anim)
-                    newTrack:Play()
+local funnyRunEnabled = false
+local funnyRunConn = nil
+local funnyRunReplaced = {}
+
+local function stopFunnyRun()
+    if funnyRunConn then funnyRunConn:Disconnect() funnyRunConn = nil end
+    funnyRunReplaced = {}
+end
+
+local function startFunnyRun()
+    stopFunnyRun()
+    funnyRunConn = RunService.Heartbeat:Connect(function()
+        if not funnyRunEnabled then return end
+        local char = player.Character
+        if not char then return end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if not hum then return end
+        local animator = hum:FindFirstChildOfClass("Animator")
+        if not animator then return end
+        local tracks = animator:GetPlayingAnimationTracks()
+        for _, track in ipairs(tracks) do
+            local id = ""
+            pcall(function()
+                if track.Animation then id = tostring(track.Animation.AnimationId) end
+            end)
+            if id ~= "" then
+                local cleanId = id:gsub("rbxassetid://", "")
+                if cleanId == "16030132755" then
+                    pcall(function() track:Stop(0) end)
+                    if not funnyRunReplaced[track] then
+                        funnyRunReplaced[track] = true
+                        local anim = Instance.new("Animation")
+                        anim.AnimationId = "rbxassetid://72675755818011"
+                        local newTrack
+                        pcall(function()
+                            newTrack = animator:LoadAnimation(anim)
+                            newTrack.Priority = Enum.AnimationPriority.Action
+                            newTrack.Looped = true
+                            newTrack:Play()
+                        end)
+                        if newTrack then
+                            newTrack.Stopped:Connect(function()
+                                funnyRunReplaced[track] = nil
+                            end)
+                        end
+                    end
                 end
             end
-        end)
-    else
-        if funnyRunConn then funnyRunConn:Disconnect() funnyRunConn = nil end
-    end
-    saveConfig()
-end })
+        end
+    end)
+end
+
+FunnyRunSection:Toggle({
+    Title = "Enable Funny Run",
+    Value = config.FunnyRun_Enabled,
+    Callback = function(v)
+        config.FunnyRun_Enabled = v
+        funnyRunEnabled = v
+        if v then startFunnyRun() else stopFunnyRun() end
+        saveConfig()
+    end,
+})
 
 -- ===== Visuals =====
 local VisSection1 = VisualsTab:Section({ Title = "Player ESP" })
