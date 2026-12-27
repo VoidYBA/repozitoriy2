@@ -1213,92 +1213,10 @@ if Pride.PlayersTab then
     pcall(function() Pride.PlayersTab.Build(PlayersTab) end)
 end
 
--- ===== Modifiers: Steal Skin =====
-local StealSkinSection = ModifiersTab:Section({ Title = "Steal Skin" })
-local stealNickInput = ""
-StealSkinSection:Input({
-    Title = "Nickname",
-    Value = "",
-    Placeholder = "Roblox nick",
-    Callback = function(v) stealNickInput = v end,
-})
-
-local function applyAppearancePart(char, part)
-    if not char or not part then return end
-    if part:IsA("Shirt") or part:IsA("Pants") or part:IsA("ShirtGraphic") or part:IsA("BodyColors") then
-        local old = char:FindFirstChildOfClass(part.ClassName)
-        if old then old:Destroy() end
-        part.Parent = char
-    elseif part:IsA("Accessory") then
-        local at = part.AccessoryType
-        for _, c in ipairs(char:GetChildren()) do
-            if c:IsA("Accessory") and c.AccessoryType == at then
-                c:Destroy()
-            end
-        end
-        part.Parent = char
-    elseif part:IsA("CharacterMesh") then
-        local old = char:FindFirstChildOfClass("CharacterMesh")
-        if old then old:Destroy() end
-        part.Parent = char
-    end
+Pride.StealSkin = loadModule("stealskin")
+if Pride.StealSkin and Pride.StealSkin.BuildGUI then
+    Pride.StealSkin.BuildGUI(ModifiersTab)
 end
-
-local function applyAppearancePart(char, part)
-    if not char or not part then return end
-    if part:IsA("Shirt") or part:IsA("Pants") or part:IsA("ShirtGraphic") or part:IsA("BodyColors") then
-        local old = char:FindFirstChildOfClass(part.ClassName)
-        if old then old:Destroy() end
-        part.Parent = char
-    elseif part:IsA("Accessory") then
-        local at = part.AccessoryType
-        for _, c in ipairs(char:GetChildren()) do
-            if c:IsA("Accessory") and c.AccessoryType == at then
-                c:Destroy()
-            end
-        end
-        part.Parent = char
-    elseif part:IsA("CharacterMesh") then
-        local old = char:FindFirstChildOfClass("CharacterMesh")
-        if old then old:Destroy() end
-        part.Parent = char
-    end
-end
-
-StealSkinSection:Button({
-    Title = "Steal Skin",
-    Callback = function()
-        local nick = stealNickInput
-        if not nick or nick == "" then
-            Pride.Notify("Steal Skin", "Enter nickname", 3)
-            return
-        end
-        task.spawn(function()
-            local ok, userId = pcall(function() return Players:GetUserIdFromNameAsync(nick) end)
-            if not ok or not userId then
-                Pride.Notify("Steal Skin", "Player not found: " .. nick, 3)
-                return
-            end
-            local ok2, appearance = pcall(function() return Players:GetCharacterAppearanceAsync(userId) end)
-            if not ok2 or not appearance then
-                Pride.Notify("Steal Skin", "Failed to load avatar", 3)
-                return
-            end
-            local char = player.Character
-            if not char then
-                Pride.Notify("Steal Skin", "No character", 3)
-                return
-            end
-            Pride.Notify("Steal Skin", "Copying skin: " .. nick, 3)
-            for _, part in ipairs(appearance:GetChildren()) do
-                task.wait(0.15)
-                local cloned = part:Clone()
-                pcall(function() applyAppearancePart(char, cloned) end)
-            end
-            Pride.Notify("Steal Skin", "Done: " .. nick, 3)
-        end)
-    end,
-})
 
 -- ===== Autofarm =====
 if not Pride.AutoFarm then
@@ -2176,6 +2094,7 @@ _G.PrideHubUnload = function()
     if Pride.PlayersTab then pcall(Pride.PlayersTab.Cleanup) end
     if Pride.AntiTimeStop then pcall(Pride.AntiTimeStop.Stop) end
     if FlyState.Enabled then disableFly() end
+    if Pride.StealSkin then pcall(Pride.StealSkin.Cleanup) end
     setNoclip(false)
     if selfChamsConn then selfChamsConn:Disconnect() selfChamsConn = nil end
     if standPilotFogConn then standPilotFogConn:Disconnect() standPilotFogConn = nil end
