@@ -10,6 +10,7 @@ local selectedName = nil
 local selectedUserId = nil
 local viewerModel = nil
 local viewerFrame = nil
+local listConnections = {}
 
 local function getTargetCharacter(name)
     local living = Workspace:FindFirstChild("Living")
@@ -36,34 +37,31 @@ local function buildPlayerList()
     return names
 end
 
-local function show3DViewer(parent, name)
+local function show3DViewer(holder, name)
     if viewerModel then
         viewerModel:Destroy()
         viewerModel = nil
     end
-    if viewerFrame then
-        viewerFrame:Destroy()
-        viewerFrame = nil
+    if not holder then return end
+    if not viewerFrame or viewerFrame.Parent ~= holder then
+        if viewerFrame then viewerFrame:Destroy() end
+        local frame = Instance.new("ViewportFrame")
+        frame.Size = UDim2.new(1, 0, 1, 0)
+        frame.BackgroundColor3 = Color3.fromRGB(20, 20, 30)
+        frame.BorderSizePixel = 0
+        frame.Parent = holder
+        viewerFrame = frame
+
+        local cam = Instance.new("Camera")
+        cam.Parent = frame
+        frame.CurrentCamera = cam
+        cam.CFrame = CFrame.new(Vector3.new(0, 2, -8), Vector3.new(0, 0, 0))
     end
-    if not parent then return end
-
-    local frame = Instance.new("ViewportFrame")
-    frame.Size = UDim2.new(1, 0, 0, 220)
-    frame.BackgroundColor3 = Color3.fromRGB(20, 20, 30)
-    frame.BorderSizePixel = 0
-    frame.Parent = parent
-    viewerFrame = frame
-
-    local viewportCam = Instance.new("Camera")
-    viewportCam.Parent = frame
-    frame.CurrentCamera = viewportCam
-    viewportCam.CFrame = CFrame.new(Vector3.new(0, 0, -10), Vector3.new(0, 0, 0))
-
     if not name then return end
     local char = getTargetCharacter(name)
     if not char then return end
     local clone = char:Clone()
-    clone.Parent = frame
+    clone.Parent = viewerFrame
 
     for _, obj in ipairs(clone:GetDescendants()) do
         if obj:IsA("BasePart") then
@@ -72,12 +70,9 @@ local function show3DViewer(parent, name)
         end
     end
 
-    local hum = clone:FindFirstChildOfClass("Humanoid")
-    if hum then
-        local root = clone:FindFirstChild("HumanoidRootPart")
-        if root then
-            clone:PivotTo(CFrame.new(0, 0, 0))
-        end
+    local root = clone:FindFirstChild("HumanoidRootPart")
+    if root then
+        clone:PivotTo(CFrame.new(0, 0, 0))
     end
     viewerModel = clone
 end
@@ -175,16 +170,19 @@ function Pride.PlayersTab.Build(parentTab)
         Callback = function(v)
             selectedName = v
             selectedUserId = getTargetUserId(v)
-            show3DViewer(section, v)
+            show3DViewer(viewportHolder, v)
         end,
     })
 
     local viewportHolder = Instance.new("Frame")
-    viewportHolder.Size = UDim2.new(1, 0, 0, 230)
+    viewportHolder.Size = UDim2.new(1, 0, 0, 220)
     viewportHolder.BackgroundTransparency = 1
     viewportHolder.Parent = section
 
-    show3DViewer(viewportHolder, selectedName)
+    if selected and selected ~= "" then
+        selectedName = selected
+        show3DViewer(viewportHolder, selected)
+    end
 
     section:Button({
         Title = "Teleport To Player",
@@ -201,25 +199,33 @@ function Pride.PlayersTab.Build(parentTab)
     })
 
     section:Button({
-        Title = "Fling Player (Jack-O-Ball, 5s)",
+        Title = "Fling Player (5s)",
         Callback = function()
             if selectedName then flingPlayer(selectedName) end
         end,
     })
 
-    Players.PlayerAdded:Connect(function()
+    table.insert(listConnections, Players.PlayerAdded:Connect(function()
+        task.wait(0.2)
         local newNames = buildPlayerList()
         pcall(function() dropdown:Refresh(newNames, true) end)
-    end)
-    Players.PlayerRemoving:Connect(function()
+    end))
+    table.insert(listConnections, Players.PlayerRemoving:Connect(function()
+        task.wait(0.2)
         local newNames = buildPlayerList()
         pcall(function() dropdown:Refresh(newNames, true) end)
-    end)
+        if selectedName and not Players:FindFirstChild(selectedName) then
+            selectedName = nil
+            show3DViewer(viewportHolder, nil)
+        end
+    end))
 end
 
 function Pride.PlayersTab.Cleanup()
     if viewerModel then viewerModel:Destroy() viewerModel = nil end
     if viewerFrame then viewerFrame:Destroy() viewerFrame = nil end
+    for _, c in ipairs(listConnections) do pcall(function() c:Disconnect() end) end
+    listConnections = {}
 end
 
 return Pride.PlayersTab
