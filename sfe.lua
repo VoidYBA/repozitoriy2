@@ -44,7 +44,6 @@ local function createHitbox(model)
     sphere.Massless = true
     sphere.Anchored = true
     sphere.Parent = Workspace
-
     return sphere
 end
 
@@ -129,13 +128,9 @@ function Pride.SFE.Spam()
     if not hum then return end
     local VIM = game:GetService("VirtualInputManager")
     local function press(k)
-        pcall(function()
-            VIM:SendKeyEvent(true, k, false, game)
-        end)
+        pcall(function() VIM:SendKeyEvent(true, k, false, game) end)
         task.wait(0.05)
-        pcall(function()
-            VIM:SendKeyEvent(false, k, false, game)
-        end)
+        pcall(function() VIM:SendKeyEvent(false, k, false, game) end)
     end
     press(Enum.KeyCode.T)
     press(Enum.KeyCode.Z)
