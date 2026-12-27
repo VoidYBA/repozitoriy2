@@ -21,10 +21,10 @@ end
 local TARGET_ANIM_ID = "4139325504"
 local SCAN_INTERVAL = 0.1
 local DETECT_DELAY = 1.30
-local RETURN_DELAY = 2.00
-local LIFT_STUDS = 1000
-local SMOOTH_DURATION = 0.25
-local SCAN_RADIUS = 500
+local RETURN_DELAY = 1.00
+local LIFT_STUDS = 500
+local SMOOTH_DURATION = 0
+local SCAN_RADIUS = 207
 
 local enabled = false
 local scanThread = nil
