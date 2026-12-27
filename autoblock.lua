@@ -132,9 +132,11 @@ Pride.AutoBlock.Timings = {
     ["9957254307"] = { delay = 0, hold = 500, radius = 60 },
 }
 
+local ANIM_COOLDOWN = 1
 local busy = false
-local playedAnims = {}
+local blockedAnims = {}
 local lastTime = 0
+local lastCleanup = 0
 
 local function getPing()
     local ping = 0
@@ -178,10 +180,21 @@ local function pressF(delayMs, holdMs)
     end)
 end
 
+local function cleanupBlockedAnims(now)
+    if now - lastCleanup < 5 then return end
+    lastCleanup = now
+    for key, t in pairs(blockedAnims) do
+        if now - t > ANIM_COOLDOWN * 2 then
+            blockedAnims[key] = nil
+        end
+    end
+end
+
 local function scanAnimator(animator, ownerKey, isFriendOwner, ignoreFriends, dist)
     if not animator or not animator.Parent then return false end
     local ok, tracks = pcall(function() return animator:GetPlayingAnimationTracks() end)
     if not ok or not tracks then return false end
+    local now = tick()
     for _, track in ipairs(tracks) do
         local id = ""
         pcall(function()
@@ -197,8 +210,10 @@ local function scanAnimator(animator, ownerKey, isFriendOwner, ignoreFriends, di
                     local remaining = (track.Length or 0) - (track.TimePosition or 0)
                     if remaining > 0.05 then
                         local key = ownerKey .. "_" .. id
-                        if not playedAnims[key] then
-                            playedAnims[key] = true
+                        local last = blockedAnims[key]
+                        if not last or (now - last) >= ANIM_COOLDOWN then
+                            blockedAnims[key] = now
+                            cleanupBlockedAnims(now)
                             busy = true
                             local holdMs = timing.hold or (Pride.Config and Pride.Config.AutoBlock_HoldMs) or 500
                             pressF(timing.delay, holdMs)
@@ -290,7 +305,7 @@ end
 
 function Pride.AutoBlock.Reset()
     busy = false
-    playedAnims = {}
+    blockedAnims = {}
     lastTime = 0
 end
 
