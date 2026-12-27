@@ -1,3 +1,4 @@
+-- Pride Hub init.lua — финальная версия
 if _G.PrideHubUnload then
     pcall(_G.PrideHubUnload)
     _G.PrideHubUnload = nil
@@ -106,6 +107,8 @@ local config = {
     Trail_Enabled = false,
     Trail_Type = "Cosmic",
     Skybox_Preset = "None",
+    FunnyRun_Enabled = false,
+    AntiTimeStop_Enabled = false,
 }
 
 local configPath = "PrideHub_V13_Config.json"
@@ -170,8 +173,8 @@ end
 
 if ignoreFriends and not friendsLoaded then loadFriendsList() end
 
-local OldSP_StandAnimId = "rbxassetid://6048287469"
-local OldSP_UserAnimId = "rbxassetid://6048287117"
+local OldSP_StandAnimId = "rbxassetid://16093054803"
+local OldSP_UserAnimId = "rbxassetid://16086513191"
 local InvisAnimId = "rbxassetid://72675993856360"
 local SP_T_KEY = "T"
 local DEFAULT_WALKSPEED = 16
@@ -211,6 +214,8 @@ local selfChamsConn = nil
 local standPilotFogConn = nil
 local standPilotFogActive = false
 local trailConn = nil
+local funnyRunConn = nil
+local skyboxPreset = nil
 
 local function getStandMorph()
     local living = Workspace:FindFirstChild("Living")
@@ -820,6 +825,7 @@ local AutofarmTab = Window:Tab({ Title = "Autofarm 🌾", Icon = "leaf" })
 local SkinChangerTab = Window:Tab({ Title = "Skin Changer 🎨", Icon = "palette" })
 local TeleportTab = Window:Tab({ Title = "Teleport 🌀", Icon = "map-pin" })
 
+-- ===== Self Chams =====
 local function applySelfChams()
     if selfChamsConn then selfChamsConn:Disconnect() selfChamsConn = nil end
     if not config.SelfChams_Enabled then return end
@@ -850,6 +856,7 @@ local function disableSelfChams()
     end
 end
 
+-- ===== Trail =====
 local function applyTrail()
     pcall(function()
         if trailConn then trailConn:Disconnect() trailConn = nil end
@@ -902,74 +909,57 @@ local function disableTrail()
     end)
 end
 
-local skyOriginal = nil
-local function saveSkyOriginal()
-    if skyOriginal then return end
-    skyOriginal = {
-        FogColor = Lighting.FogColor,
-        FogStart = Lighting.FogStart,
-        FogEnd = Lighting.FogEnd,
-        Ambient = Lighting.Ambient,
-        OutdoorAmbient = Lighting.OutdoorAmbient,
-        Brightness = Lighting.Brightness,
-        ClockTime = Lighting.ClockTime,
-        ColorShift_Top = Lighting.ColorShift_Top,
-        ColorShift_Bottom = Lighting.ColorShift_Bottom,
-    }
-end
-
+-- ===== Sky Preset =====
 local function applySkyPreset(preset)
-    saveSkyOriginal()
-    local o = skyOriginal
-    Lighting.FogColor = o.FogColor
-    Lighting.FogStart = o.FogStart
-    Lighting.FogEnd = o.FogEnd
-    Lighting.Ambient = o.Ambient
-    Lighting.OutdoorAmbient = o.OutdoorAmbient
-    Lighting.Brightness = o.Brightness
-    Lighting.ClockTime = o.ClockTime
-    Lighting.ColorShift_Top = o.ColorShift_Top
-    Lighting.ColorShift_Bottom = o.ColorShift_Bottom
-
-    if preset == "None" then return end
-    if preset == "White" then
-        Lighting.FogColor = Color3.fromRGB(255, 255, 255)
-        Lighting.FogStart = 0
-        Lighting.FogEnd = 1000
-        Lighting.Ambient = Color3.fromRGB(255, 255, 255)
-        Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
-        Lighting.Brightness = 2
-        Lighting.ClockTime = 14
-    elseif preset == "Red" then
-        Lighting.FogColor = Color3.fromRGB(150, 20, 20)
-        Lighting.FogStart = 0
-        Lighting.FogEnd = 800
-        Lighting.Ambient = Color3.fromRGB(150, 20, 20)
-        Lighting.OutdoorAmbient = Color3.fromRGB(120, 10, 10)
-        Lighting.Brightness = 1
-        Lighting.ClockTime = 18
-        Lighting.ColorShift_Top = Color3.fromRGB(255, 80, 80)
-    elseif preset == "Dark" then
-        Lighting.FogColor = Color3.fromRGB(0, 0, 0)
-        Lighting.FogStart = 0
-        Lighting.FogEnd = 300
-        Lighting.Ambient = Color3.fromRGB(0, 0, 0)
-        Lighting.OutdoorAmbient = Color3.fromRGB(0, 0, 0)
-        Lighting.Brightness = 0
-        Lighting.ClockTime = 0
-    elseif preset == "Cosmic" then
-        Lighting.FogColor = Color3.fromRGB(60, 20, 120)
-        Lighting.FogStart = 0
-        Lighting.FogEnd = 1200
-        Lighting.Ambient = Color3.fromRGB(80, 40, 160)
-        Lighting.OutdoorAmbient = Color3.fromRGB(50, 20, 100)
-        Lighting.Brightness = 1.5
-        Lighting.ClockTime = 2
-        Lighting.ColorShift_Top = Color3.fromRGB(180, 100, 255)
-        Lighting.ColorShift_Bottom = Color3.fromRGB(80, 40, 160)
-    end
+    pcall(function()
+        if skyboxPreset then pcall(function() skyboxPreset:Destroy() end) skyboxPreset = nil end
+        if preset == "None" then
+            Lighting.FogColor = Color3.fromRGB(192, 192, 192)
+            Lighting.FogStart = 0
+            Lighting.FogEnd = 1000
+            Lighting.Ambient = Color3.fromRGB(70, 70, 70)
+            return
+        end
+        local sky = Instance.new("Sky")
+        sky.Parent = Lighting
+        sky.SkyboxBk = "rbxassetid://159454299"
+        sky.SkyboxDn = "rbxassetid://159454296"
+        sky.SkyboxFt = "rbxassetid://159454293"
+        sky.SkyboxLf = "rbxassetid://159454286"
+        sky.SkyboxRt = "rbxassetid://159454300"
+        sky.SkyboxUp = "rbxassetid://159454288"
+        if preset == "Cosmic" then
+            Lighting.FogColor = Color3.fromRGB(40, 20, 80)
+            Lighting.FogStart = 0
+            Lighting.FogEnd = 500
+            Lighting.Ambient = Color3.fromRGB(80, 40, 140)
+        elseif preset == "White" then
+            Lighting.FogColor = Color3.new(1, 1, 1)
+            Lighting.FogStart = 0
+            Lighting.FogEnd = 1000
+            Lighting.Ambient = Color3.new(1, 1, 1)
+        elseif preset == "Red" then
+            Lighting.FogColor = Color3.fromRGB(150, 20, 20)
+            Lighting.FogStart = 0
+            Lighting.FogEnd = 600
+            Lighting.Ambient = Color3.fromRGB(150, 20, 20)
+        elseif preset == "Dark" then
+            Lighting.FogColor = Color3.new(0, 0, 0)
+            Lighting.FogStart = 0
+            Lighting.FogEnd = 300
+            Lighting.Ambient = Color3.new(0, 0, 0)
+            Lighting.OutdoorAmbient = Color3.new(0, 0, 0)
+        end
+        skyboxPreset = sky
+    end)
 end
 
+-- ===== Autofarm fallback =====
+if not Pride.AutoFarm then Pride.AutoFarm = { Start = function() end, Stop = function() end, IsEnabled = function() return false end } end
+if not Pride.AutoSell then Pride.AutoSell = { Start = function() end, Stop = function() end } end
+if not Pride.AutoBuy then Pride.AutoBuy = { Start = function() end, Stop = function() end } end
+
+-- ===== Player sections =====
 local PlayerSection1 = PlayerTab:Section({ Title = "Move Stacking Boxing Shuffle" })
 PlayerSection1:Toggle({ Title = "Enable MS Shuffle", Value = config.Enabled, Callback = function(v) config.Enabled = v saveConfig() end })
 PlayerSection1:Toggle({ Title = "Require Gloves", Value = config.RequireGloves, Callback = function(v) config.RequireGloves = v saveConfig() end })
@@ -1072,7 +1062,7 @@ PlayerSection6:Slider({ Title = "Hold F (ms)", Min = 100, Max = 1500, Step = 50,
 end })
 
 local PlayerSection8 = PlayerTab:Section({ Title = "Aim" })
-PlayerSection8:Toggle({ Title = "Enable Aim", Value = config.Aim_Enabled, Callback = function(v) config.Aim_Enabled = v updateAim() saveConfig() end })
+PlayerSection8:Toggle({ Title = "Enable Aim", Value = config.Aim_Enabled, Callback = function(v) config.Aim_Enabled = v saveConfig() end })
 PlayerSection8:Toggle({ Title = "Aim Bind", Value = config.Aim_Bind, Callback = function(v) config.Aim_Bind = v saveConfig() end })
 PlayerSection8:Input({ Title = "Aim Keybind", Value = config.Aim_Key, Placeholder = "Key", Callback = function(v)
     config.Aim_Key = normalizeKey(v) or "Q"
@@ -1085,11 +1075,7 @@ PlayerSection8:Dropdown({ Title = "Aim Part", Values = {"HumanoidRootPart", "Hea
 local PlayerSection7 = PlayerTab:Section({ Title = "Sticky Fingers Exploit" })
 PlayerSection7:Toggle({ Title = "Enable SFE", Value = config.SFE_Enabled, Callback = function(v)
     config.SFE_Enabled = v
-    if v then
-        if Pride.SFE then Pride.SFE.Start() end
-    else
-        if Pride.SFE then Pride.SFE.Clear() end
-    end
+    if not v and Pride.SFE then Pride.SFE.Clear() end
     saveConfig()
 end })
 PlayerSection7:Toggle({ Title = "Auto Spam T, Z, X", Value = config.SFE_Spam, Callback = function(v) config.SFE_Spam = v saveConfig() end })
@@ -1099,9 +1085,7 @@ local sfePlayerList = PlayerSection7:Dropdown({
     Values = {},
     Multi = true,
     Callback = function(selected)
-        if type(selected) == "table" and Pride.SFE then
-            Pride.SFE.SetTargets(selected)
-        end
+        if Pride.SFE then Pride.SFE.SetTargets(selected) end
     end
 })
 
@@ -1114,7 +1098,8 @@ local function refreshSfeDropdown()
 end
 refreshSfeDropdown()
 Players.PlayerAdded:Connect(refreshSfeDropdown)
-Players.PlayerRemoving:Connect(function()
+Players.PlayerRemoving:Connect(function(p)
+    if Pride.SFE then Pride.SFE.Targets[p] = nil end
     refreshSfeDropdown()
 end)
 
@@ -1179,14 +1164,10 @@ if Pride.TeleportSpots then
 end
 
 if Pride.PlayersTab then
-    task.spawn(function()
-        local ok, err = pcall(function() Pride.PlayersTab.Build(PlayersTab) end)
-        if not ok then
-            warn("[Pride Hub] PlayersTab.Build failed: " .. tostring(err))
-        end
-    end)
+    pcall(function() Pride.PlayersTab.Build(PlayersTab) end)
 end
 
+-- ===== Modifiers: Steal Skin =====
 local StealSkinSection = ModifiersTab:Section({ Title = "Steal Skin" })
 local stealNickInput = ""
 StealSkinSection:Input({
@@ -1204,33 +1185,16 @@ local function applyAppearancePart(char, part)
         part.Parent = char
     elseif part:IsA("Accessory") then
         local at = part.AccessoryType
-        if at == nil then return end
         for _, c in ipairs(char:GetChildren()) do
             if c:IsA("Accessory") and c.AccessoryType == at then
                 c:Destroy()
             end
         end
-        local handle = part:FindFirstChild("Handle")
-        if handle then
-            local clone = part:Clone()
-            local h = clone:FindFirstChild("Handle")
-            if h then
-                h.Anchored = false
-                h.CanCollide = false
-            end
-            clone.Parent = char
-        end
+        part.Parent = char
     elseif part:IsA("CharacterMesh") then
         local old = char:FindFirstChildOfClass("CharacterMesh")
         if old then old:Destroy() end
         part.Parent = char
-    elseif part:IsA("SpecialMesh") or part:IsA("Decal") then
-        local head = char:FindFirstChild("Head")
-        if head then
-            local old = head:FindFirstChildOfClass(part.ClassName)
-            if old then old:Destroy() end
-            part.Parent = head
-        end
     end
 end
 
@@ -1262,46 +1226,6 @@ StealSkinSection:Button({
             for _, part in ipairs(appearance:GetChildren()) do
                 task.wait(0.15)
                 pcall(function() applyAppearancePart(char, part:Clone()) end)
-            end
-            local targetPlayer = Players:FindFirstChild(nick)
-            local targetChar = targetPlayer and targetPlayer.Character
-            if not targetChar then
-                local living = Workspace:FindFirstChild("Living")
-                if living then targetChar = living:FindFirstChild(nick) end
-            end
-            if targetChar then
-                local targetHead = targetChar:FindFirstChild("Head")
-                local myHead = char:FindFirstChild("Head")
-                if targetHead and myHead then
-                    for _, obj in ipairs(targetHead:GetChildren()) do
-                        if obj:IsA("SpecialMesh") or obj:IsA("Decal") then
-                            local clone = obj:Clone()
-                            local old = myHead:FindFirstChildOfClass(obj.ClassName)
-                            if old then old:Destroy() end
-                            clone.Parent = myHead
-                        end
-                    end
-                end
-                for _, obj in ipairs(targetChar:GetChildren()) do
-                    if obj:IsA("Accessory") and obj.AccessoryType == Enum.AccessoryType.Hair then
-                        local handle = obj:FindFirstChild("Handle")
-                        if handle then
-                            for _, c in ipairs(char:GetChildren()) do
-                                if c:IsA("Accessory") and c.AccessoryType == Enum.AccessoryType.Hair then
-                                    c:Destroy()
-                                end
-                            end
-                            local clone = obj:Clone()
-                            local h = clone:FindFirstChild("Handle")
-                            if h then
-                                h.Anchored = false
-                                h.CanCollide = false
-                            end
-                            clone.Parent = char
-                            break
-                        end
-                    end
-                end
             end
             Pride.Notify("Steal Skin", "Done: " .. nick, 3)
         end)
@@ -1351,6 +1275,35 @@ if Pride.AntiTimeStop then
     end })
 end
 
+-- ===== Funny Run =====
+local FunnyRunSection = ModifiersTab:Section({ Title = "Funny Run" })
+FunnyRunSection:Toggle({ Title = "Enable Funny Run", Value = config.FunnyRun_Enabled, Callback = function(v)
+    config.FunnyRun_Enabled = v
+    if v then
+        if funnyRunConn then funnyRunConn:Disconnect() end
+        funnyRunConn = RunService.Heartbeat:Connect(function()
+            local char = player.Character
+            if not char then return end
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            if not hum then return end
+            for _, track in ipairs(hum:GetPlayingAnimationTracks()) do
+                local id = tostring(track.Animation.AnimationId)
+                if id:find("16030132755") then
+                    track:Stop(0)
+                    local anim = Instance.new("Animation")
+                    anim.AnimationId = "rbxassetid://72675755818011"
+                    local newTrack = hum:LoadAnimation(anim)
+                    newTrack:Play()
+                end
+            end
+        end)
+    else
+        if funnyRunConn then funnyRunConn:Disconnect() funnyRunConn = nil end
+    end
+    saveConfig()
+end })
+
+-- ===== Visuals =====
 local VisSection1 = VisualsTab:Section({ Title = "Player ESP" })
 VisSection1:Toggle({ Title = "Enable ESP", Value = config.ESP_Enabled, Callback = function(v)
     config.ESP_Enabled = v
@@ -1397,7 +1350,7 @@ TrailSection:Dropdown({
 
 local SkyPresetSection = VisualsTab:Section({ Title = "Sky Preset" })
 SkyPresetSection:Dropdown({
-    Title = "Preset",
+    Title = "Sky Preset",
     Values = {"None", "Cosmic", "White", "Red", "Dark"},
     Default = config.Skybox_Preset,
     Callback = function(v)
@@ -1605,6 +1558,7 @@ if Pride.SkinChanger then
     skinOrigBtn:Button({ Title = "Original Stand (Off)", Callback = function() Pride.SkinChanger.Clear() end })
 end
 
+-- ===== Hide Nick =====
 local function hideNick()
     local targetName = player.Name
     local replacement = config.HideNick_Text
@@ -1636,6 +1590,7 @@ local function disableHideNick()
 end
 if config.HideNick_Enabled then enableHideNick() end
 
+-- ===== FPS + watermark =====
 local fpsFrames = 0
 local fpsLast = os.clock()
 RunService.RenderStepped:Connect(function()
@@ -1789,7 +1744,7 @@ task.spawn(function()
                         for _, track in ipairs(sHum:GetPlayingAnimationTracks()) do
                             local id = tostring(track.Animation.AnimationId)
                             if id:find(OldSP_StandAnimId) then
-                                if not oldSPStandTrack or not oldSPStandTrack:IsPlaying() then
+                                if not oldSPStandTrack or not oldSPStandTrack.IsPlaying then
                                     local anim = Instance.new("Animation")
                                     anim.AnimationId = OldSP_StandAnimId
                                     oldSPStandTrack = sHum:LoadAnimation(anim)
@@ -1814,6 +1769,41 @@ RunService.Heartbeat:Connect(function(dt)
         if config.Invis_Enabled and hum then
             if hum.WalkSpeed ~= 0 then hum.WalkSpeed = 0 end
         end
+    end
+end)
+
+-- ===== Aim =====
+local aimActive = false
+UserInputService.InputBegan:Connect(function(input, gp)
+    if gp then return end
+    if config.Aim_Bind and input.KeyCode == Enum.KeyCode[normalizeKey(config.Aim_Key) or "Q"] then
+        aimActive = true
+    end
+end)
+UserInputService.InputEnded:Connect(function(input, gp)
+    if config.Aim_Bind and input.KeyCode == Enum.KeyCode[normalizeKey(config.Aim_Key) or "Q"] then
+        aimActive = false
+    end
+end)
+
+RunService.RenderStepped:Connect(function()
+    if not config.Aim_Enabled then return end
+    if config.Aim_Bind and not aimActive then return end
+    local myChar = player.Character
+    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    if not myRoot then return end
+    local best, bestDist = nil, math.huge
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player and p.Character then
+            local hrp = p.Character:FindFirstChild(config.Aim_Part or "HumanoidRootPart")
+            if hrp then
+                local d = (hrp.Position - myRoot.Position).Magnitude
+                if d < bestDist then best, bestDist = hrp, d end
+            end
+        end
+    end
+    if best then
+        camera.CFrame = CFrame.new(camera.CFrame.Position, best.Position)
     end
 end)
 
@@ -1870,6 +1860,8 @@ _G.PrideHubUnload = function()
     if selfChamsConn then selfChamsConn:Disconnect() selfChamsConn = nil end
     if standPilotFogConn then standPilotFogConn:Disconnect() standPilotFogConn = nil end
     if trailConn then trailConn:Disconnect() trailConn = nil end
+    if funnyRunConn then funnyRunConn:Disconnect() funnyRunConn = nil end
+    if skyboxPreset then pcall(function() skyboxPreset:Destroy() end) end
     for _, conn in ipairs(connections) do pcall(function() conn:Disconnect() end) end
     connections = {}
 end
