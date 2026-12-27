@@ -238,14 +238,6 @@ local function hasBoxingGloves()
 end
 
 local function doShuffle()
-    if not config.Enabled then
-        if Pride.Notify then Pride.Notify("Shuffle", "MS Shuffle disabled", 2) end
-        return
-    end
-    if config.RequireGloves and not hasBoxingGloves() then
-        if Pride.Notify then Pride.Notify("Shuffle", "Boxing gloves required", 2) end
-        return
-    end
     if tick() - lastDashTime < config.Cooldown then return end
     local character = player.Character
     if not character then return end
@@ -1004,33 +996,78 @@ PlayerSection3:Toggle({ Title = "Enable Instant Jump", Value = config.InfJump_En
 end })
 
 local PlayerSection4 = PlayerTab:Section({ Title = "Invisible" })
-PlayerSection4:Toggle({ Title = "Enable Invis", Value = config.Invis_Enabled, Callback = function(v)
-    config.Invis_Enabled = v
+local invisEnabled = false
+local invisConn = nil
+
+local function stopInvis()
+    invisEnabled = false
+    if invisConn then invisConn:Disconnect() invisConn = nil end
+    if invisTrack then pcall(function() invisTrack:Stop() end) invisTrack = nil end
     local char = player.Character
-    if not char then return end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    if not hum then return end
-    if v then
-        local anim = Instance.new("Animation")
-        anim.AnimationId = InvisAnimId
-        invisTrack = hum:LoadAnimation(anim)
-        invisTrack.Looped = true
-        invisTrack:Play()
-        invisTrack.TimePosition = 0.3
-        invisTrack:AdjustWeight(1, 0.2)
-        hum.WalkSpeed = 0
-        for _, part in ipairs(char:GetDescendants()) do
-            if part:IsA("BasePart") then part.CanCollide = false end
+    if char then
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum then
+            hum.WalkSpeed = DEFAULT_WALKSPEED
         end
-    else
-        if invisTrack then invisTrack:Stop() invisTrack = nil end
-        hum.WalkSpeed = DEFAULT_WALKSPEED
         for _, part in ipairs(char:GetDescendants()) do
             if part:IsA("BasePart") then part.CanCollide = true end
         end
     end
-    saveConfig()
-end })
+end
+
+local function startInvis()
+    stopInvis()
+    invisEnabled = true
+    local char = player.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+    local animator = hum:FindFirstChildOfClass("Animator")
+    if not animator then return end
+    local anim = Instance.new("Animation")
+    anim.AnimationId = InvisAnimId
+    pcall(function()
+        invisTrack = animator:LoadAnimation(anim)
+        invisTrack.Priority = Enum.AnimationPriority.Action
+        invisTrack.Looped = true
+        invisTrack:Play()
+        invisTrack.TimePosition = 0.3
+    end)
+    hum.WalkSpeed = 0
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") then part.CanCollide = false end
+    end
+    invisConn = RunService.Heartbeat:Connect(function()
+        if not invisEnabled then return end
+        local c = player.Character
+        if not c then return end
+        local h = c:FindFirstChildOfClass("Humanoid")
+        if not h then return end
+        local a = h:FindFirstChildOfClass("Animator")
+        if not a then return end
+        local ok, tracks = pcall(function() return a:GetPlayingAnimationTracks() end)
+        if not ok or not tracks then return end
+        for _, track in ipairs(tracks) do
+            local id = ""
+            pcall(function()
+                if track.Animation then id = tostring(track.Animation.AnimationId) end
+            end)
+            if id ~= "" and not id:find(InvisAnimId) then
+                pcall(function() track:Stop(0) end)
+            end
+        end
+    end)
+end
+
+PlayerSection4:Toggle({
+    Title = "Enable Invis",
+    Value = config.Invis_Enabled,
+    Callback = function(v)
+        config.Invis_Enabled = v
+        if v then startInvis() else stopInvis() end
+        saveConfig()
+    end,
+})
 
 local PlayerSectionNoclip = PlayerTab:Section({ Title = "Noclip" })
 PlayerSectionNoclip:Toggle({ Title = "Enable Noclip", Value = false, Callback = function(v) setNoclip(v) end })
@@ -1076,17 +1113,26 @@ local PlayerSection7 = PlayerTab:Section({ Title = "Sticky Fingers Exploit" })
 PlayerSection7:Toggle({ Title = "Enable SFE", Value = config.SFE_Enabled, Callback = function(v)
     config.SFE_Enabled = v
     if not v and Pride.SFE then Pride.SFE.Clear() end
+    if v and Pride.SFE then Pride.SFE.Start() end
     saveConfig()
 end })
 PlayerSection7:Toggle({ Title = "Auto Spam T, Z, X", Value = config.SFE_Spam, Callback = function(v) config.SFE_Spam = v saveConfig() end })
 
+local sfeSelected = {}
 local sfePlayerList = PlayerSection7:Dropdown({
     Title = "Select Players",
     Values = {},
     Multi = true,
     Callback = function(selected)
-        if Pride.SFE then Pride.SFE.SetTargets(selected) end
-    end
+        if type(selected) == "table" then
+            sfeSelected = selected
+        elseif type(selected) == "string" then
+            sfeSelected = { selected }
+        end
+        if Pride.SFE then
+            Pride.SFE.SetTargets(sfeSelected)
+        end
+    end,
 })
 
 local function refreshSfeDropdown()
@@ -1406,6 +1452,11 @@ ModSection2:Toggle({
 })
 
 -- ===== Old SP =====
+local OLDSP_CHAR_ANIM = "rbxassetid://16086513191"
+local OLDSP_STAND_ANIM = "rbxassetid://16093054803"
+local YBA_IDLE_CHAR = "12798600931"
+local YBA_IDLE_STAND = "12798600038"
+
 local oldSPEnabled = false
 local oldSPThread = nil
 local oldSPTrack = nil
@@ -1437,11 +1488,11 @@ local function startOldSP()
                                 pcall(function()
                                     if track.Animation then id = tostring(track.Animation.AnimationId) end
                                 end)
-                                if id:find("16086513191") then
+                                if id:find(YBA_IDLE_CHAR) then
+                                    pcall(function() track:Stop(0) end)
                                     if not oldSPTrack or not oldSPTrack.IsPlaying then
-                                        pcall(function() track:Stop(0) end)
                                         local anim = Instance.new("Animation")
-                                        anim.AnimationId = "rbxassetid://16086513191"
+                                        anim.AnimationId = OLDSP_CHAR_ANIM
                                         oldSPTrack = animator:LoadAnimation(anim)
                                         oldSPTrack.Priority = Enum.AnimationPriority.Action
                                         oldSPTrack.Looped = true
@@ -1465,11 +1516,11 @@ local function startOldSP()
                                     pcall(function()
                                         if track.Animation then id = tostring(track.Animation.AnimationId) end
                                     end)
-                                    if id:find("16093054803") then
+                                    if id:find(YBA_IDLE_STAND) then
+                                        pcall(function() track:Stop(0) end)
                                         if not oldSPStandTrack or not oldSPStandTrack.IsPlaying then
-                                            pcall(function() track:Stop(0) end)
                                             local anim = Instance.new("Animation")
-                                            anim.AnimationId = "rbxassetid://16093054803"
+                                            anim.AnimationId = OLDSP_STAND_ANIM
                                             oldSPStandTrack = sAnimator:LoadAnimation(anim)
                                             oldSPStandTrack.Priority = Enum.AnimationPriority.Action
                                             oldSPStandTrack.Looped = true
@@ -1492,67 +1543,6 @@ ModSection2:Toggle({
     Callback = function(v)
         config.OldSP_Enabled = v
         if v then startOldSP() else stopOldSP() end
-        saveConfig()
-    end,
-})
-
--- ===== Funny Run =====
-local FunnyRunSection = ModifiersTab:Section({ Title = "Funny Run" })
-local funnyRunEnabled = false
-local funnyRunConn = nil
-local funnyRunReplaced = {}
-
-local function stopFunnyRun()
-    if funnyRunConn then funnyRunConn:Disconnect() funnyRunConn = nil end
-    funnyRunReplaced = {}
-end
-
-local function startFunnyRun()
-    stopFunnyRun()
-    funnyRunConn = RunService.Heartbeat:Connect(function()
-        if not funnyRunEnabled then return end
-        local char = player.Character
-        if not char then return end
-        local hum = char:FindFirstChildOfClass("Humanoid")
-        if not hum then return end
-        local animator = hum:FindFirstChildOfClass("Animator")
-        if not animator then return end
-        local ok, tracks = pcall(function() return animator:GetPlayingAnimationTracks() end)
-        if not ok or not tracks then return end
-        for _, track in ipairs(tracks) do
-            local id = ""
-            pcall(function()
-                if track.Animation then id = tostring(track.Animation.AnimationId) end
-            end)
-            if id ~= "" then
-                local cleanId = id:gsub("rbxassetid://", "")
-                if cleanId == "16030132755" then
-                    pcall(function() track:Stop(0) end)
-                    if not funnyRunReplaced[track] then
-                        funnyRunReplaced[track] = true
-                        local anim = Instance.new("Animation")
-                        anim.AnimationId = "rbxassetid://72675755818011"
-                        local newTrack
-                        pcall(function()
-                            newTrack = animator:LoadAnimation(anim)
-                            newTrack.Priority = Enum.AnimationPriority.Action
-                            newTrack.Looped = true
-                            newTrack:Play()
-                        end)
-                    end
-                end
-            end
-        end
-    end)
-end
-
-FunnyRunSection:Toggle({
-    Title = "Enable Funny Run",
-    Value = config.FunnyRun_Enabled,
-    Callback = function(v)
-        config.FunnyRun_Enabled = v
-        funnyRunEnabled = v
-        if v then startFunnyRun() else stopFunnyRun() end
         saveConfig()
     end,
 })
