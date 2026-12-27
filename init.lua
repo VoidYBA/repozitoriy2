@@ -1254,12 +1254,162 @@ StealSkinSection:Button({
     end,
 })
 
-local ModSection1 = ModifiersTab:Section({ Title = "Star Finger 360" })
-ModSection1:Toggle({ Title = "Enable Star Finger 360", Value = config.SP_T_Enabled, Callback = function(v) config.SP_T_Enabled = v saveConfig() end })
+-- ===== Autofarm =====
+if not Pride.AutoFarm then
+    Pride.AutoFarm = { Start = function() end, Stop = function() end, IsEnabled = function() return false end, RandomTP = true }
+end
+if not Pride.AutoSell then Pride.AutoSell = { Start = function() end, Stop = function() end, IsEnabled = function() return false end } end
+if not Pride.AutoBuy then Pride.AutoBuy = { Start = function() end, Stop = function() end } end
+if not Pride.Utils then Pride.Utils = {} end
+if not Pride.Utils.SELL_ITEMS_DEFAULT then
+    Pride.Utils.SELL_ITEMS_DEFAULT = { "Gold Coin", "Rokakaka", "Pure Rokakaka", "Mysterious Arrow", "Diamond", "Ancient Scroll" }
+end
 
-llocal ModSection2 = ModifiersTab:Section({ Title = "OLD YBA" })
-local oldSPThread = nil
+local AutofarmSection1 = AutofarmTab:Section({ Title = "Farm Controls" })
+AutofarmSection1:Toggle({ Title = "Autofarm", Value = false, Callback = function(v)
+    if not Pride.AutoFarm then return end
+    if v then Pride.AutoFarm.Start() else Pride.AutoFarm.Stop() end
+end })
+AutofarmSection1:Toggle({ Title = "3D OFF (AFK Farm)", Value = false, Callback = function(v)
+    if Pride.ThreeDOff then Pride.ThreeDOff.Set(v) end
+end })
+AutofarmSection1:Toggle({ Title = "Camera in Item", Value = AutofarmConfig.CameraInItem, Callback = function(v)
+    AutofarmConfig.CameraInItem = v
+    saveAutofarmConfig()
+end })
+AutofarmSection1:Toggle({ Title = "Random TP", Value = true, Callback = function(v)
+    if Pride.AutoFarm then Pride.AutoFarm.RandomTP = v end
+end })
+AutofarmSection1:Toggle({ Title = "Auto Buy Lucky Arrow", Value = false, Callback = function(v)
+    if not Pride.AutoBuy then return end
+    if v then Pride.AutoBuy.Start() else Pride.AutoBuy.Stop() end
+end })
+
+local AutofarmSection2 = AutofarmTab:Section({ Title = "TP Settings" })
+AutofarmSection2:Slider({ Title = "TP Cooldown (s)", Min = 0, Max = 1, Step = 0.01, Default = AutofarmConfig.TPCooldown or 0.15, Callback = function(v) AutofarmConfig.TPCooldown = v saveAutofarmConfig() end })
+AutofarmSection2:Slider({ Title = "TP Offset", Min = 0, Max = 40, Step = 1, Default = AutofarmConfig.TPOffset, Callback = function(v) AutofarmConfig.TPOffset = v saveAutofarmConfig() end })
+AutofarmSection2:Slider({ Title = "TP Speed (s)", Min = 0.8, Max = 1.2, Step = 0.01, Default = AutofarmConfig.TPSpeed, Callback = function(v) AutofarmConfig.TPSpeed = math.floor(v * 100) / 100 saveAutofarmConfig() end })
+
+local AutofarmSection4 = AutofarmTab:Section({ Title = "Auto Sell" })
+AutofarmSection4:Toggle({ Title = "Auto Sell Loop", Value = AutofarmConfig.AutoSell, Callback = function(v)
+    AutofarmConfig.AutoSell = v
+    saveAutofarmConfig()
+    if not Pride.AutoSell then return end
+    if v then Pride.AutoSell.Start() else Pride.AutoSell.Stop() end
+end })
+AutofarmSection4:Input({ Title = "Webhook URL", Value = AutofarmConfig.WebhookURL or "", Placeholder = "https://discord.com/api/webhooks/...", Callback = function(text) AutofarmConfig.WebhookURL = text saveAutofarmConfig() end })
+for _, itemName in ipairs(Pride.Utils.SELL_ITEMS_DEFAULT) do
+    AutofarmSection4:Toggle({ Title = "Sell: " .. itemName, Value = AutoSellItems[itemName] ~= false, Callback = function(v) AutoSellItems[itemName] = v saveAutofarmConfig() end })
+end
+
+local AutofarmSection5 = AutofarmTab:Section({ Title = "Collect Items" })
+AutofarmSection5:Button({ Title = "ALL ON", Callback = function()
+    for _, itemName in ipairs(Pride.Utils.SELL_ITEMS_DEFAULT) do AutoCollectItems[itemName] = true end
+    saveAutofarmConfig()
+    Window:Notify({ Title = "Pride Hub", Content = "All collect items ON", Duration = 2 })
+end })
+AutofarmSection5:Button({ Title = "ALL OFF", Callback = function()
+    for _, itemName in ipairs(Pride.Utils.SELL_ITEMS_DEFAULT) do AutoCollectItems[itemName] = false end
+    saveAutofarmConfig()
+    Window:Notify({ Title = "Pride Hub", Content = "All collect items OFF", Duration = 2 })
+end })
+for _, itemName in ipairs(Pride.Utils.SELL_ITEMS_DEFAULT) do
+    AutofarmSection5:Toggle({ Title = "Collect: " .. itemName, Value = AutoCollectItems[itemName] ~= false, Callback = function(v) AutoCollectItems[itemName] = v saveAutofarmConfig() end })
+end
+
+-- ===== Old Boxing =====
+local ModSection2 = ModifiersTab:Section({ Title = "OLD YBA" })
+local oldBoxingEnabled = false
+local oldBoxingThread = nil
+local oldBoxingTracks = {}
+
+local function stopOldBoxing()
+    oldBoxingEnabled = false
+    if oldBoxingThread then pcall(function() task.cancel(oldBoxingThread) end) oldBoxingThread = nil end
+    for _, data in ipairs(oldBoxingTracks) do pcall(function() data.track:Stop() end) end
+    oldBoxingTracks = {}
+end
+
+local function startOldBoxing()
+    stopOldBoxing()
+    oldBoxingEnabled = true
+    oldBoxingThread = task.spawn(function()
+        while oldBoxingEnabled do
+            task.wait(0.25)
+            local char = player.Character
+            if char then
+                local hum = char:FindFirstChildOfClass("Humanoid")
+                if hum then
+                    local animator = hum:FindFirstChildOfClass("Animator")
+                    if animator then
+                        local ok, tracks = pcall(function() return animator:GetPlayingAnimationTracks() end)
+                        if ok and tracks then
+                            for _, track in ipairs(tracks) do
+                                local id = ""
+                                pcall(function()
+                                    if track.Animation then id = tostring(track.Animation.AnimationId) end
+                                end)
+                                if id:find("11886827025") then
+                                    pcall(function() track:Stop(0) end)
+                                    local found = false
+                                    for _, data in ipairs(oldBoxingTracks) do
+                                        if data.id == OldBoxing_Replacement1 and data.track.IsPlaying then
+                                            data.track:AdjustSpeed(0.85)
+                                            found = true
+                                            break
+                                        end
+                                    end
+                                    if not found then
+                                        local anim = Instance.new("Animation")
+                                        anim.AnimationId = OldBoxing_Replacement1
+                                        local newTrack = animator:LoadAnimation(anim)
+                                        newTrack:Play()
+                                        newTrack:AdjustSpeed(0.85)
+                                        table.insert(oldBoxingTracks, {track = newTrack, id = OldBoxing_Replacement1})
+                                    end
+                                elseif id:find("11886825775") then
+                                    pcall(function() track:Stop(0) end)
+                                    local found = false
+                                    for _, data in ipairs(oldBoxingTracks) do
+                                        if data.id == OldBoxing_Replacement2 and data.track.IsPlaying then
+                                            data.track:AdjustSpeed(0.85)
+                                            found = true
+                                            break
+                                        end
+                                    end
+                                    if not found then
+                                        local anim = Instance.new("Animation")
+                                        anim.AnimationId = OldBoxing_Replacement2
+                                        local newTrack = animator:LoadAnimation(anim)
+                                        newTrack:Play()
+                                        newTrack:AdjustSpeed(0.85)
+                                        table.insert(oldBoxingTracks, {track = newTrack, id = OldBoxing_Replacement2})
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end)
+end
+
+ModSection2:Toggle({
+    Title = "Old Boxing Move's",
+    Value = config.OldBoxing_Enabled,
+    Callback = function(v)
+        config.OldBoxing_Enabled = v
+        if v then startOldBoxing() else stopOldBoxing() end
+        saveConfig()
+    end,
+})
+
+-- ===== Old SP =====
 local oldSPEnabled = false
+local oldSPThread = nil
+local oldSPTrack = nil
+local oldSPStandTrack = nil
 
 local function stopOldSP()
     oldSPEnabled = false
@@ -1345,25 +1495,67 @@ ModSection2:Toggle({
         saveConfig()
     end,
 })
-ModSection2:Toggle({ Title = "Old Boxing Move's", Value = config.OldBoxing_Enabled, Callback = function(v)
-    config.OldBoxing_Enabled = v
-    if not v then
-        for _, track in ipairs(oldBoxingTracks) do pcall(function() track:Stop() end) end
-        oldBoxingTracks = {}
-    end
-    saveConfig()
-end })
 
-local ModSection4 = ModifiersTab:Section({ Title = "BM After Kill" })
-ModSection4:Toggle({ Title = "Idle Enabled", Value = config.IdleEnabled, Callback = function(v)
-    config.IdleEnabled = v
-    if not v then
-        if idleTrack then idleTrack:Stop() idleTrack = nil end
-        idlePlaying = false
-    end
-    saveConfig()
-end })
-ModSection4:Slider({ Title = "Idle Time", Min = 0, Max = 10, Step = 1, Default = config.IdleTime, Callback = function(v) config.IdleTime = v saveConfig() end })
+-- ===== Funny Run =====
+local FunnyRunSection = ModifiersTab:Section({ Title = "Funny Run" })
+local funnyRunEnabled = false
+local funnyRunConn = nil
+local funnyRunReplaced = {}
+
+local function stopFunnyRun()
+    if funnyRunConn then funnyRunConn:Disconnect() funnyRunConn = nil end
+    funnyRunReplaced = {}
+end
+
+local function startFunnyRun()
+    stopFunnyRun()
+    funnyRunConn = RunService.Heartbeat:Connect(function()
+        if not funnyRunEnabled then return end
+        local char = player.Character
+        if not char then return end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if not hum then return end
+        local animator = hum:FindFirstChildOfClass("Animator")
+        if not animator then return end
+        local ok, tracks = pcall(function() return animator:GetPlayingAnimationTracks() end)
+        if not ok or not tracks then return end
+        for _, track in ipairs(tracks) do
+            local id = ""
+            pcall(function()
+                if track.Animation then id = tostring(track.Animation.AnimationId) end
+            end)
+            if id ~= "" then
+                local cleanId = id:gsub("rbxassetid://", "")
+                if cleanId == "16030132755" then
+                    pcall(function() track:Stop(0) end)
+                    if not funnyRunReplaced[track] then
+                        funnyRunReplaced[track] = true
+                        local anim = Instance.new("Animation")
+                        anim.AnimationId = "rbxassetid://72675755818011"
+                        local newTrack
+                        pcall(function()
+                            newTrack = animator:LoadAnimation(anim)
+                            newTrack.Priority = Enum.AnimationPriority.Action
+                            newTrack.Looped = true
+                            newTrack:Play()
+                        end)
+                    end
+                end
+            end
+        end
+    end)
+end
+
+FunnyRunSection:Toggle({
+    Title = "Enable Funny Run",
+    Value = config.FunnyRun_Enabled,
+    Callback = function(v)
+        config.FunnyRun_Enabled = v
+        funnyRunEnabled = v
+        if v then startFunnyRun() else stopFunnyRun() end
+        saveConfig()
+    end,
+})
 
 if Pride.AntiTimeStop then
     local atsSection = ModifiersTab:Section({ Title = "Anti Time Stop" })
