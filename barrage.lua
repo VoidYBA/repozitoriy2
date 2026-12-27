@@ -1,6 +1,11 @@
 Pride = Pride or {}
 Pride.Barrage = {}
 
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+
 local autoBlocking = false
 local autoBlockEnd = 0
 local isDelayActive = false
@@ -11,6 +16,8 @@ local barrageRestartCount = 0
 local aimConn = nil
 local BTText = nil
 local BTRect = nil
+local barrageCooldowns = {}
+local BARRAGE_COOLDOWN = 1.5
 
 function Pride.Barrage.SetUI(textLabel, rect)
     BTText = textLabel
@@ -64,50 +71,85 @@ function Pride.Barrage.IsHoldingE()
     return isHoldingE
 end
 
+local function checkCharacterBarrage(char, userId, dist, maxDist)
+    if not char or dist > maxDist then return false end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return false end
+    for _, track in ipairs(hum:GetPlayingAnimationTracks()) do
+        local id = ""
+        pcall(function()
+            if track.Animation then id = tostring(track.Animation.AnimationId) end
+        end)
+        if id ~= "" and id:find("6696150108") then
+            local key = tostring(userId) .. "_6696150108"
+            local last = barrageCooldowns[key]
+            if not last or tick() - last >= BARRAGE_COOLDOWN then
+                barrageCooldowns[key] = tick()
+                return true
+            end
+            return false
+        end
+    end
+    return false
+end
+
+local function checkStandBarrage(standMorph, userId, dist, maxDist)
+    if not standMorph or dist > maxDist then return false end
+    local sHum = standMorph:FindFirstChildOfClass("Humanoid")
+    if not sHum then return false end
+    for _, track in ipairs(sHum:GetPlayingAnimationTracks()) do
+        local id = ""
+        pcall(function()
+            if track.Animation then id = tostring(track.Animation.AnimationId) end
+        end)
+        if id ~= "" and id:find("11154840409") then
+            local key = tostring(userId) .. "_stand_11154840409"
+            local last = barrageCooldowns[key]
+            if not last or tick() - last >= BARRAGE_COOLDOWN then
+                barrageCooldowns[key] = tick()
+                return true
+            end
+            return false
+        end
+    end
+    return false
+end
+
 function Pride.Barrage.Check()
     local config = Pride.Config
     if not config or not config.AutoBarrage_Enabled then return end
     if isHoldingE or isDelayActive or autoBlocking then return end
-    local player = Pride.Player
-    local Players = Pride.Players
-    local Workspace = Pride.Workspace
+    local player = Pride.Player or Players.LocalPlayer
     local char = player.Character
     if not char then return end
     local hrp = char:FindFirstChild("HumanoidRootPart")
     local hum = char:FindFirstChildOfClass("Humanoid")
     if not hrp or not hum then return end
-    local dist = config.AutoBarrage_Dist
-    local blockTime = config.AutoBarrage_Time
+    local maxDist = config.AutoBarrage_Dist or 3
+    local blockTime = config.AutoBarrage_Time or 2
+
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= player and p.Character then
             local tHrp = p.Character:FindFirstChild("HumanoidRootPart")
-            if tHrp and (tHrp.Position - hrp.Position).Magnitude <= dist then
-                local isBarrage = false
-                local tHum = p.Character:FindFirstChildOfClass("Humanoid")
-                if tHum then
-                    for _, track in ipairs(tHum:GetPlayingAnimationTracks()) do
-                        if tostring(track.Animation.AnimationId):find("6696150108") then isBarrage = true break end
-                    end
-                end
-                local standMorph = p.Character:FindFirstChild("StandMorph")
-                if not standMorph then
-                    local living = Workspace:FindFirstChild("Living")
-                    if living and living:FindFirstChild(p.Name) then
-                        standMorph = living[p.Name]:FindFirstChild("StandMorph")
-                    end
-                end
-                if standMorph and not isBarrage then
-                    local sHum = standMorph:FindFirstChildOfClass("Humanoid")
-                    if sHum then
-                        for _, track in ipairs(sHum:GetPlayingAnimationTracks()) do
-                            if tostring(track.Animation.AnimationId):find("11154840409") then isBarrage = true break end
+            if tHrp then
+                local dist = (tHrp.Position - hrp.Position).Magnitude
+                local isBarrage = checkCharacterBarrage(p.Character, p.UserId, dist, maxDist)
+                if not isBarrage then
+                    local standMorph = p.Character:FindFirstChild("StandMorph")
+                    if not standMorph then
+                        local living = Workspace:FindFirstChild("Living")
+                        if living and living:FindFirstChild(p.Name) then
+                            standMorph = living[p.Name]:FindFirstChild("StandMorph")
                         end
+                    end
+                    if standMorph then
+                        isBarrage = checkStandBarrage(standMorph, p.UserId, dist, maxDist)
                     end
                 end
                 if isBarrage then
                     barrageTarget = tHrp
                     isDelayActive = true
-                    task.delay(config.AutoBarrage_Ping / 1000, function()
+                    task.delay((config.AutoBarrage_Ping or 15) / 1000, function()
                         if isHoldingE or not config.AutoBarrage_Enabled then
                             isDelayActive = false
                             return
@@ -173,6 +215,7 @@ function Pride.Barrage.Reset()
     isDelayActive = false
     barrageTarget = nil
     barrageRestartCount = 0
+    barrageCooldowns = {}
 end
 
 return Pride.Barrage
