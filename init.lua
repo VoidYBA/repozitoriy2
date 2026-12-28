@@ -752,7 +752,7 @@ pcall(function() AirflowLibrary:PreloadIcons() end)
 local Window = AirflowLibrary:CreateWindow({
     Name = "Pride Hub",
     Title = "Pride Hub",
-    Theme = "Default",
+    Theme = "NewYear",
     LoadingSubtitle = "script by Profi",
     Icon = "",
     Size = UDim2.fromOffset(800, 600),
