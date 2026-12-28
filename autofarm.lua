@@ -206,13 +206,14 @@ local function autofarmLoop()
                         currentTarget = entry.item
                         lockToPosition(entry.pos)
                         local cfg = getAutoCfg()
-                        task.wait(cfg.TPSpeed or 1.0)
+                        task.wait(cfg.PickupDelay or 0.5)
                         local prox = Pride.Utils.GetItemProximityPrompt(entry.item)
                         if prox then
                             pcall(function()
                                 fireproximityprompt(prox)
                             end)
                         end
+                        task.wait(cfg.TPSpeed or 1.0)
                         local picked = waitForPickup(entry.item, 5)
                         if picked then
                             totalPicked = totalPicked + 1

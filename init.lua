@@ -36,7 +36,7 @@ local Drawing = Drawing or {}
 local player = Players.LocalPlayer
 local camera = Workspace.CurrentCamera
 
-local BASE_URL = "https://raw.githubusercontent.com/VoidYBA/ripizitiy2/main/"
+local BASE_URL = "https://raw.githubusercontent.com/VoidYBA/ripizitiy/main/"
 
 if game.PlaceId ~= 2809202155 then
     warn("[Pride Hub] Warning! You are injecting into a non-YBA game.")
@@ -258,6 +258,133 @@ local function doShuffle()
             Origin = hrp
         }
     )
+end
+
+-- ===== Shuffle CD Card =====
+local ShuffleCDGui = nil
+local ShuffleCDCard = nil
+local ShuffleCDTween = nil
+local ShuffleCDPosConn = nil
+local ShuffleCDToken = 0
+local ShuffleCDActive = false
+
+local function getHUD()
+    local pg = player:FindFirstChild("PlayerGui")
+    if not pg then return nil end
+    return pg:FindFirstChild("HUD")
+end
+
+local function getHighestCooldownY()
+    local hud = getHUD()
+    if not hud then return math.huge end
+    local cooldowns = hud:FindFirstChild("Cooldowns")
+    if not cooldowns then return math.huge end
+    local frame = cooldowns:FindFirstChild("Frame")
+    if not frame then return math.huge end
+    local highestY = math.huge
+    for _, object in ipairs(frame:GetDescendants()) do
+        if object:IsA("TextLabel") and object.Name == "SkillName" and object.Visible and object.Text ~= "CRACKED SHUFFLE" then
+            local root = object
+            while root.Parent and root.Parent ~= frame do
+                root = root.Parent
+            end
+            if root.Parent == frame and root:IsA("GuiObject") and root.Visible then
+                local y = root.AbsolutePosition.Y
+                if y < highestY then highestY = y end
+            end
+        end
+    end
+    return highestY
+end
+
+local function updateShuffleCDPosition()
+    if not ShuffleCDCard then return end
+    local hud = getHUD()
+    if not hud then return end
+    local cooldowns = hud:FindFirstChild("Cooldowns")
+    if not cooldowns then return end
+    local template = cooldowns:FindFirstChild("Template")
+    if not template then return end
+    local highestY = getHighestCooldownY()
+    if highestY == math.huge then
+        ShuffleCDCard.Position = template.Position
+        return
+    end
+    local targetY = highestY - 26.32
+    ShuffleCDCard.Position = UDim2.fromOffset(template.AbsolutePosition.X, targetY)
+end
+
+local function createShuffleCD()
+    ShuffleCDToken = ShuffleCDToken + 1
+    local token = ShuffleCDToken
+
+    if ShuffleCDTween then ShuffleCDTween:Cancel() ShuffleCDTween = nil end
+    if ShuffleCDCard then ShuffleCDCard:Destroy() ShuffleCDCard = nil end
+
+    local hud = getHUD()
+    if not hud then return end
+    local cooldowns = hud:FindFirstChild("Cooldowns")
+    if not cooldowns then return end
+    local template = cooldowns:FindFirstChild("Template")
+    if not template then return end
+
+    if not ShuffleCDGui then
+        ShuffleCDGui = Instance.new("ScreenGui")
+        ShuffleCDGui.Name = "ShuffleCDGui"
+        ShuffleCDGui.IgnoreGuiInset = true
+        ShuffleCDGui.ResetOnSpawn = false
+        ShuffleCDGui.DisplayOrder = hud.DisplayOrder + 1
+        ShuffleCDGui.Parent = player:WaitForChild("PlayerGui")
+    end
+
+    local card = template:Clone()
+    card.Name = "Shuffle_CD"
+    card.Visible = true
+    card.Parent = ShuffleCDGui
+    ShuffleCDCard = card
+
+    local skillName = card:FindFirstChild("SkillName")
+    local cooldownText = card:FindFirstChild("CooldownText")
+    local indicatorFrame = card:FindFirstChild("IndicatorFrame")
+    local indicator = indicatorFrame and indicatorFrame:FindFirstChild("Indicator")
+
+    local cd = math.max(0.1, tonumber(config.Cooldown) or 1.5)
+
+    if skillName then skillName.Text = "MOVE STACKING SHUFFLE" end
+    if cooldownText then cooldownText.Text = tostring(math.ceil(cd)) end
+
+    card.Size = template.Size
+    card.AnchorPoint = template.AnchorPoint
+    updateShuffleCDPosition()
+
+    if indicator then
+        indicator.Size = UDim2.new(1, 0, 1, 0)
+        ShuffleCDTween = TweenService:Create(indicator, TweenInfo.new(cd, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 1, 0) })
+        ShuffleCDTween:Play()
+    end
+
+    if ShuffleCDPosConn then ShuffleCDPosConn:Disconnect() end
+    ShuffleCDPosConn = RunService.RenderStepped:Connect(updateShuffleCDPosition)
+
+    task.spawn(function()
+        local startTime = os.clock()
+        local lastSecond = math.ceil(cd)
+        while os.clock() - startTime < cd do
+            if token ~= ShuffleCDToken then return end
+            local remaining = math.max(0, math.ceil(cd - (os.clock() - startTime)))
+            if remaining ~= lastSecond then
+                lastSecond = remaining
+                if cooldownText then cooldownText.Text = tostring(remaining) end
+            end
+            task.wait(0.05)
+        end
+        if token == ShuffleCDToken then
+            if ShuffleCDTween then ShuffleCDTween:Cancel() ShuffleCDTween = nil end
+            if ShuffleCDPosConn then ShuffleCDPosConn:Disconnect() ShuffleCDPosConn = nil end
+            if ShuffleCDCard then ShuffleCDCard:Destroy() ShuffleCDCard = nil end
+            ShuffleCDActive = false
+        end
+    end)
 end
 
 local function doSpin()
@@ -1253,6 +1380,17 @@ local AutofarmSection2 = AutofarmTab:Section({ Title = "TP Settings" })
 AutofarmSection2:Slider({ Title = "TP Cooldown (s)", Min = 0, Max = 1, Step = 0.01, Default = AutofarmConfig.TPCooldown or 0.15, Callback = function(v) AutofarmConfig.TPCooldown = v saveAutofarmConfig() end })
 AutofarmSection2:Slider({ Title = "TP Offset", Min = 0, Max = 40, Step = 1, Default = AutofarmConfig.TPOffset, Callback = function(v) AutofarmConfig.TPOffset = v saveAutofarmConfig() end })
 AutofarmSection2:Slider({ Title = "TP Speed (s)", Min = 0.8, Max = 1.2, Step = 0.01, Default = AutofarmConfig.TPSpeed, Callback = function(v) AutofarmConfig.TPSpeed = math.floor(v * 100) / 100 saveAutofarmConfig() end })
+AutofarmSection2:Slider({
+    Title = "Pickup Delay (s)",
+    Min = 0,
+    Max = 5,
+    Step = 0.05,
+    Default = AutofarmConfig.PickupDelay or 0.5,
+    Callback = function(v)
+        AutofarmConfig.PickupDelay = v
+        saveAutofarmConfig()
+    end,
+})
 
 local AutofarmSection4 = AutofarmTab:Section({ Title = "Auto Sell" })
 AutofarmSection4:Toggle({ Title = "Auto Sell Loop", Value = AutofarmConfig.AutoSell, Callback = function(v)
