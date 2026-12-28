@@ -367,6 +367,7 @@ end
 
 local function doShuffle()
     if tick() - lastDashTime < config.Cooldown then return end
+    if config.RequireGloves and not hasBoxingGloves() then return end
     local character = player.Character
     if not character then return end
     local hrp = character:FindFirstChild("HumanoidRootPart")
@@ -374,7 +375,7 @@ local function doShuffle()
     lastDashTime = tick()
     shuffleBlockUntil = tick() + 0.15
     if _G.PrideCreateCooldown then
-        _G.PrideCreateCooldown("MOVE STACKING SHUFFLE", config.Cooldown, config.Cooldown, false)
+        _G.PrideCreateCooldown("Cracked Shuffle", config.Cooldown, config.Cooldown, false)
     end
     pcall(function()
         firesignal(ReplicatedStorage.ClientFX.OnClientEvent,
