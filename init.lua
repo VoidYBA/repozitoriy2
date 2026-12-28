@@ -1684,6 +1684,88 @@ FunnyRunSection:Toggle({
     end,
 })
 
+local AutoSprintSection = ModifiersTab:Section({ Title = "Auto Sprint" })
+local autoSprintThread = nil
+local autoSprintEnabled = false
+
+local function getCharacterRF()
+    local char = player.Character
+    if not char then return nil end
+    return char:FindFirstChild("RemoteFunction")
+end
+
+local function isSprinting()
+    local rf = getCharacterRF()
+    if not rf then return false end
+    local ok, res = pcall(function()
+        return rf:InvokeServer("ReturnSprint")
+    end)
+    if ok and type(res) == "table" then
+        return res.IsSprinting == true
+    end
+    return false
+end
+
+local function toggleSprinting()
+    local rf = getCharacterRF()
+    if not rf then return end
+    pcall(function()
+        rf:InvokeServer("ToggleSprinting")
+    end)
+end
+
+local function startAutoSprint()
+    if autoSprintEnabled then return end
+    autoSprintEnabled = true
+    autoSprintThread = task.spawn(function()
+        while autoSprintEnabled do
+            task.wait(0.1)
+            if not autoSprintEnabled then break end
+            local char = player.Character
+            if not char then
+                task.wait(0.5)
+            else
+                local hum = char:FindFirstChildOfClass("Humanoid")
+                if hum then
+                    local moving = hum.MoveDirection.Magnitude > 0.05
+                    if moving then
+                        if not isSprinting() then
+                            toggleSprinting()
+                        end
+                    else
+                        if isSprinting() then
+                            toggleSprinting()
+                        end
+                    end
+                end
+            end
+        end
+    end)
+end
+
+local function stopAutoSprint()
+    autoSprintEnabled = false
+    if autoSprintThread then
+        pcall(function() task.cancel(autoSprintThread) end)
+        autoSprintThread = nil
+    end
+    if isSprinting() then
+        toggleSprinting()
+    end
+end
+
+AutoSprintSection:Toggle({
+    Title = "Enable Auto Sprint",
+    Value = false,
+    Callback = function(v)
+        if v then
+            startAutoSprint()
+        else
+            stopAutoSprint()
+        end
+    end,
+})
+
 -- ===== Visuals =====
 local VisSection1 = VisualsTab:Section({ Title = "Player ESP" })
 VisSection1:Toggle({ Title = "Enable ESP", Value = config.ESP_Enabled, Callback = function(v)
