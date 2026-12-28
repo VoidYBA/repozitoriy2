@@ -237,29 +237,6 @@ local function hasBoxingGloves()
     return false
 end
 
-local function doShuffle()
-    if tick() - lastDashTime < config.Cooldown then return end
-    local character = player.Character
-    if not character then return end
-    local hrp = character:FindFirstChild("HumanoidRootPart")
-    if not hrp then return end
-    lastDashTime = tick()
-    shuffleBlockUntil = tick() + 0.15
-    if _G.PrideCreateCooldown then
-        _G.PrideCreateCooldown("MOVE STACKING SHUFFLE", config.Cooldown, config.Cooldown, false)
-        task.delay(0.2, function() _G.PrideCreateCooldown("Shuffle Repair", 0.1, 0.1, true) end)
-    end
-    firesignal(ReplicatedStorage.ClientFX.OnClientEvent,
-        "Boxing Shuffle",
-        {
-            Windup_Speed = 1,
-            ExtraDashPower = 1.5,
-            Windup_Duration = 0.3,
-            Origin = hrp
-        }
-    )
-end
-
 -- ===== Shuffle CD Card =====
 local ShuffleCDGui = nil
 local ShuffleCDCard = nil
@@ -315,6 +292,7 @@ local function updateShuffleCDPosition()
 end
 
 local function createShuffleCD()
+    ShuffleCDActive = true
     ShuffleCDToken = ShuffleCDToken + 1
     local token = ShuffleCDToken
 
@@ -386,6 +364,32 @@ local function createShuffleCD()
         end
     end)
 end
+
+local function doShuffle()
+    if tick() - lastDashTime < config.Cooldown then return end
+    local character = player.Character
+    if not character then return end
+    local hrp = character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    lastDashTime = tick()
+    shuffleBlockUntil = tick() + 0.15
+    if _G.PrideCreateCooldown then
+        _G.PrideCreateCooldown("MOVE STACKING SHUFFLE", config.Cooldown, config.Cooldown, false)
+    end
+    pcall(function()
+        firesignal(ReplicatedStorage.ClientFX.OnClientEvent,
+            "Boxing Shuffle",
+            {
+                Windup_Speed = 1,
+                ExtraDashPower = 1.5,
+                Windup_Duration = 0.3,
+                Origin = hrp
+            }
+        )
+    end)
+    createShuffleCD()
+end
+
 
 local function doSpin()
     if not config.SP_T_Enabled then return end
