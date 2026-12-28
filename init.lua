@@ -1766,6 +1766,154 @@ AutoSprintSection:Toggle({
     end,
 })
 
+local SpeedSection = ModifiersTab:Section({ Title = "Speed Modifiers" })
+
+local function getRemoteEvent()
+    local char = player.Character
+    if not char then return nil end
+    return char:FindFirstChild("RemoteEvent")
+end
+
+local function isSprinting()
+    local rf = getCharacterRF()
+    if not rf then return false end
+    local ok, res = pcall(function()
+        return rf:InvokeServer("ReturnSprint")
+    end)
+    if ok and type(res) == "table" then
+        return res.IsSprinting == true
+    end
+    return false
+end
+
+local function isStunned()
+    local char = player.Character
+    if not char then return false end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return false end
+    local ok, tracks = pcall(function() return hum:GetPlayingAnimationTracks() end)
+    if not ok or not tracks then return false end
+    local stunIds = { ["12583470482"] = true, ["11887114574"] = true }
+    for _, track in ipairs(tracks) do
+        local id = ""
+        pcall(function()
+            if track.Animation then id = tostring(track.Animation.AnimationId) end
+        end)
+        for stunId, _ in pairs(stunIds) do
+            if id:find(stunId) then return true end
+        end
+    end
+    return false
+end
+
+local function applyWalkSpeed(speed)
+    local char = player.Character
+    if not char then return end
+    local remoteEvent = char:FindFirstChild("RemoteEvent")
+    local humanoid = char:FindFirstChildOfClass("Humanoid")
+    if not remoteEvent or not humanoid then return end
+    pcall(function()
+        firesignal(remoteEvent.OnClientEvent, "UpdateHumanoid", {
+            CameraSubject = humanoid,
+            WalkSpeed = speed,
+            JumpPower = 50,
+            AutoRotate = true
+        })
+    end)
+end
+
+local noStunEnabled = false
+local maxSpeedEnabled = false
+local legitSpeedEnabled = false
+local speedConn = nil
+
+local function startSpeedLoop()
+    if speedConn then return end
+    speedConn = RunService.Heartbeat:Connect(function()
+        if not (noStunEnabled or maxSpeedEnabled or legitSpeedEnabled) then return end
+        local char = player.Character
+        if not char then return end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if not hum then return end
+        local sprinting = isSprinting()
+        local stunned = isStunned()
+        local speed = 16
+
+        if noStunEnabled then
+            if stunned then
+                speed = 16
+            else
+                speed = sprinting and 32 or 16
+            end
+        end
+
+        if maxSpeedEnabled then
+            if stunned then
+                speed = 16
+            else
+                speed = sprinting and 32 or 16
+            end
+        end
+
+        if legitSpeedEnabled then
+            if stunned then
+                speed = 16
+            else
+                speed = sprinting and 46 or 20
+            end
+        end
+
+        applyWalkSpeed(speed)
+    end)
+end
+
+local function stopSpeedLoop()
+    if speedConn then
+        speedConn:Disconnect()
+        speedConn = nil
+    end
+    applyWalkSpeed(16)
+end
+
+SpeedSection:Toggle({
+    Title = "No Stun",
+    Value = false,
+    Callback = function(v)
+        noStunEnabled = v
+        if v or maxSpeedEnabled or legitSpeedEnabled then
+            startSpeedLoop()
+        else
+            stopSpeedLoop()
+        end
+    end,
+})
+
+SpeedSection:Toggle({
+    Title = "Max Speed",
+    Value = false,
+    Callback = function(v)
+        maxSpeedEnabled = v
+        if v or noStunEnabled or legitSpeedEnabled then
+            startSpeedLoop()
+        else
+            stopSpeedLoop()
+        end
+    end,
+})
+
+SpeedSection:Toggle({
+    Title = "Legit Speed",
+    Value = false,
+    Callback = function(v)
+        legitSpeedEnabled = v
+        if v or noStunEnabled or maxSpeedEnabled then
+            startSpeedLoop()
+        else
+            stopSpeedLoop()
+        end
+    end,
+})
+
 -- ===== Visuals =====
 local VisSection1 = VisualsTab:Section({ Title = "Player ESP" })
 VisSection1:Toggle({ Title = "Enable ESP", Value = config.ESP_Enabled, Callback = function(v)
