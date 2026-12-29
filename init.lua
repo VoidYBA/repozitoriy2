@@ -928,6 +928,7 @@ Pride.StandPilot = loadModule("pilot")
 Pride.TeleportSpots = loadModule("teleportspots")
 Pride.PlayersTab = loadModule("players")
 Pride.AntiTimeStop = loadModule("antitimestop")
+Pride.Watermark = loadModule("watermark")
 
 if Pride.ESP then
     if Pride.ESP.Start then pcall(Pride.ESP.Start) end
@@ -1203,6 +1204,8 @@ PlayerSection4:Toggle({
 
 local PlayerSectionNoclip = PlayerTab:Section({ Title = "Noclip" })
 PlayerSectionNoclip:Toggle({ Title = "Enable Noclip", Value = false, Callback = function(v) setNoclip(v) end })
+
+if Pride.Watermark then Pride.Watermark.Build(VisualsTab) end
 
 local PlayerSection5 = PlayerTab:Section({ Title = "Auto Barrage" })
 PlayerSection5:Toggle({ Title = "Enable Auto Barrage", Value = config.AutoBarrage_Enabled, Callback = function(v) config.AutoBarrage_Enabled = v saveConfig() end })
@@ -2068,13 +2071,6 @@ BTText.Parent = BTRect
 
 if Pride.Barrage then Pride.Barrage.SetUI(BTText, BTRect) end
 
-local VisSection8 = VisualsTab:Section({ Title = "Watermark" })
-VisSection8:Toggle({ Title = "Enable Watermark", Value = config.Watermark_Enabled, Callback = function(v)
-    config.Watermark_Enabled = v
-    WatermarkGui.Enabled = v
-    saveConfig()
-end })
-
 local VisSection9 = VisualsTab:Section({ Title = "Map" })
 local oldWaterOriginalColor = Color3.fromRGB(0, 0, 0)
 VisSection9:Toggle({ Title = "Old Water", Value = config.OldWater_Enabled, Callback = function(v)
@@ -2202,38 +2198,6 @@ end
 if config.HideNick_Enabled then enableHideNick() end
 
 -- ===== FPS + watermark =====
-local fpsFrames = 0
-local fpsLast = os.clock()
-RunService.RenderStepped:Connect(function()
-    fpsFrames = fpsFrames + 1
-end)
-
-local function getPingData()
-    local ping = 0
-    pcall(function()
-        local net = Stats and Stats.Network
-        if net and net.ServerStatsItem then
-            local item = net.ServerStatsItem["Data Ping"]
-            if item then ping = tonumber(item:GetValue()) or 0 end
-        end
-    end)
-    return ping
-end
-
-task.spawn(function()
-    while true do
-        task.wait(2)
-        if config.Watermark_Enabled then
-            local now = os.clock()
-            local fps = math.floor(fpsFrames / math.max(now - fpsLast, 0.001))
-            fpsFrames = 0
-            fpsLast = now
-            local ping = getPingData()
-            WMText.Text = string.format("Pride Hub %s | %d ms | %d FPS", player.Name, math.floor(ping), fps)
-        end
-    end
-end)
-
 task.spawn(function()
     while task.wait(2) do
         if config.HideNick_Enabled then hideNick() end
