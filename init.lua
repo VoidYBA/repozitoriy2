@@ -1862,7 +1862,7 @@ local function startSpeedLoop()
             if stunned then
                 speed = 16
             else
-                speed = sprinting and 46 or 20
+                speed = sprinting and 40 or 20
             end
         end
 
