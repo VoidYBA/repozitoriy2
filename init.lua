@@ -36,7 +36,7 @@ local Drawing = Drawing or {}
 local player = Players.LocalPlayer
 local camera = Workspace.CurrentCamera
 
-local BASE_URL = "https://raw.githubusercontent.com/VoidYBA/ripizitiy/main/"
+local BASE_URL = "https://raw.githubusercontent.com/VoidYBA/repozitoriy2/main/"
 
 if game.PlaceId ~= 2809202155 then
     warn("[Pride Hub] Warning! You are injecting into a non-YBA game.")
@@ -1777,16 +1777,29 @@ local function getRemoteEvent()
     return char:FindFirstChild("RemoteEvent")
 end
 
-local function isSprinting()
+local sprintCache = { value = false, time = 0 }
+
+local function isSprintingCached()
+    local now = tick()
+    if now - sprintCache.time < 0.5 then
+        return sprintCache.value
+    end
     local rf = getCharacterRF()
-    if not rf then return false end
+    if not rf then
+        sprintCache.value = false
+        sprintCache.time = now
+        return false
+    end
     local ok, res = pcall(function()
         return rf:InvokeServer("ReturnSprint")
     end)
     if ok and type(res) == "table" then
-        return res.IsSprinting == true
+        sprintCache.value = res.IsSprinting == true
+    else
+        sprintCache.value = false
     end
-    return false
+    sprintCache.time = now
+    return sprintCache.value
 end
 
 local function isStunned()
@@ -1825,6 +1838,36 @@ local function applyWalkSpeed(speed)
     end)
 end
 
+local sprintAnimId = "rbxassetid://4109943333"
+local sprintAnimTrack = nil
+local sprintAnimPlaying = false
+
+local function stopSprintAnim()
+    if sprintAnimTrack then
+        pcall(function() sprintAnimTrack:Stop(0) end)
+        sprintAnimTrack = nil
+    end
+    sprintAnimPlaying = false
+end
+
+local function playSprintAnim()
+    if sprintAnimPlaying then return end
+    local char = player.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+    local animator = hum:FindFirstChildOfClass("Animator")
+    if not animator then return end
+    local anim = Instance.new("Animation")
+    anim.AnimationId = sprintAnimId
+    local track = animator:LoadAnimation(anim)
+    track.Priority = Enum.AnimationPriority.Action
+    track.Looped = true
+    track:Play()
+    sprintAnimTrack = track
+    sprintAnimPlaying = true
+end
+
 local noStunEnabled = false
 local maxSpeedEnabled = false
 local legitSpeedEnabled = false
@@ -1833,12 +1876,21 @@ local speedConn = nil
 local function startSpeedLoop()
     if speedConn then return end
     speedConn = RunService.Heartbeat:Connect(function()
-        if not (noStunEnabled or maxSpeedEnabled or legitSpeedEnabled) then return end
+        if not (noStunEnabled or maxSpeedEnabled or legitSpeedEnabled) then
+            if sprintAnimPlaying then stopSprintAnim() end
+            return
+        end
         local char = player.Character
-        if not char then return end
+        if not char then
+            if sprintAnimPlaying then stopSprintAnim() end
+            return
+        end
         local hum = char:FindFirstChildOfClass("Humanoid")
-        if not hum then return end
-        local sprinting = isSprinting()
+        if not hum then
+            if sprintAnimPlaying then stopSprintAnim() end
+            return
+        end
+        local sprinting = isSprintingCached()
         local stunned = isStunned()
         local speed = 16
 
@@ -1862,11 +1914,18 @@ local function startSpeedLoop()
             if stunned then
                 speed = 16
             else
-                speed = sprinting and 40 or 20
+                speed = sprinting and 46 or 20
             end
         end
 
         applyWalkSpeed(speed)
+
+        local moving = hum.MoveDirection.Magnitude > 0.05
+        if sprinting and moving and not stunned then
+            playSprintAnim()
+        else
+            if sprintAnimPlaying then stopSprintAnim() end
+        end
     end)
 end
 
@@ -1876,6 +1935,7 @@ local function stopSpeedLoop()
         speedConn = nil
     end
     applyWalkSpeed(16)
+    if sprintAnimPlaying then stopSprintAnim() end
 end
 
 SpeedSection:Toggle({
@@ -2428,6 +2488,8 @@ _G.PrideHubUnload = function()
     if Pride.ThreeDOff then pcall(Pride.ThreeDOff.Cleanup) end
     if Pride.StandPilot then pcall(Pride.StandPilot.Cleanup) end
     if Pride.TeleportSpots then pcall(Pride.TeleportSpots.Cleanup) end
+    if speedConn then pcall(function() speedConn:Disconnect() end) speedConn = nil end
+    if sprintAnimTrack then pcall(function() sprintAnimTrack:Stop(0) end) sprintAnimTrack = nil end
     if Pride.PlayersTab then pcall(Pride.PlayersTab.Cleanup) end
     if Pride.AntiTimeStop then pcall(Pride.AntiTimeStop.Stop) end
     if FlyState.Enabled then disableFly() end
