@@ -109,6 +109,11 @@ local config = {
     Skybox_Preset = "None",
     FunnyRun_Enabled = false,
     AntiTimeStop_Enabled = false,
+    BeachBoy_TriggerKey = "G",
+    BeachBoy_AbilityKey = "E",
+    BeachBoy_BurstCalls = 1000,
+    BeachBoy_BurstCooldown = 0.15,
+    BeachBoy_AutoTarget = true,
 }
 
 local configPath = "PrideHub_V13_Config.json"
@@ -929,6 +934,7 @@ Pride.TeleportSpots = loadModule("teleportspots")
 Pride.PlayersTab = loadModule("players")
 Pride.AntiTimeStop = loadModule("antitimestop")
 Pride.Watermark = loadModule("watermark")
+Pride.BeachBoy = loadModule("beachboy")
 
 if Pride.ESP then
     if Pride.ESP.Start then pcall(Pride.ESP.Start) end
@@ -949,6 +955,7 @@ local VisualsTab = Window:Tab({ Title = "Visuals 👁", Icon = "eye" })
 local AutofarmTab = Window:Tab({ Title = "Autofarm 🌾", Icon = "leaf" })
 local SkinChangerTab = Window:Tab({ Title = "Skin Changer 🎨", Icon = "palette" })
 local TeleportTab = Window:Tab({ Title = "Teleport 🌀", Icon = "map-pin" })
+local ExploitsTab = Window:Tab({ Title = "Exploits 💥", Icon = "bolt" })
 
 -- ===== Self Chams =====
 local function applySelfChams()
@@ -1343,6 +1350,48 @@ if Pride.TeleportSpots then
         })
     end
 end
+
+if Pride.BeachBoy then
+    pcall(function() Pride.BeachBoy.Build(ExploitsTab) end)
+end
+
+local SFEExploitSection = ExploitsTab:Section({ Title = "Sticky Fingers Exploit" })
+SFEExploitSection:Toggle({ Title = "Enable SFE", Value = config.SFE_Enabled, Callback = function(v)
+    config.SFE_Enabled = v
+    if not v and Pride.SFE then Pride.SFE.Clear() end
+    if v and Pride.SFE then Pride.SFE.Start() end
+    saveConfig()
+end })
+SFEExploitSection:Toggle({ Title = "Auto Spam T, Z, X", Value = config.SFE_Spam, Callback = function(v) config.SFE_Spam = v saveConfig() end })
+
+local sfeSelected = {}
+local sfePlayerList = SFEExploitSection:Dropdown({
+    Title = "Select Players",
+    Values = {},
+    Multi = true,
+    Callback = function(selected)
+        if type(selected) == "table" then
+            sfeSelected = selected
+        elseif type(selected) == "string" then
+            sfeSelected = { selected }
+        end
+        if Pride.SFE then Pride.SFE.SetTargets(sfeSelected) end
+    end,
+})
+
+local function refreshSfeDropdown()
+    local names = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player then table.insert(names, p.Name) end
+    end
+    pcall(function() sfePlayerList:Refresh(names, true) end)
+end
+refreshSfeDropdown()
+Players.PlayerAdded:Connect(refreshSfeDropdown)
+Players.PlayerRemoving:Connect(function(p)
+    if Pride.SFE then Pride.SFE.Targets[p] = nil end
+    refreshSfeDropdown()
+end)
 
 if Pride.PlayersTab then
     pcall(function() Pride.PlayersTab.Build(PlayersTab) end)
@@ -2481,6 +2530,7 @@ end)
 _G.PrideHubUnload = function()
     if Pride.SkinChanger then pcall(Pride.SkinChanger.Cleanup) end
     if Pride.Finishers then pcall(Pride.Finishers.Cleanup) end
+    if Pride.BeachBoy then pcall(Pride.BeachBoy.Cleanup) end
     if Pride.Emotes then pcall(Pride.Emotes.Cleanup) end
     if Pride.AutoFarm then pcall(Pride.AutoFarm.Cleanup) end
     if Pride.AutoSell then pcall(Pride.AutoSell.Cleanup) end
