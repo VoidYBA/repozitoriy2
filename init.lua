@@ -180,7 +180,7 @@ if ignoreFriends and not friendsLoaded then loadFriendsList() end
 
 local OldSP_StandAnimId = "rbxassetid://16093054803"
 local OldSP_UserAnimId = "rbxassetid://16086513191"
-local InvisAnimId = "rbxassetid://72675993856360"
+local InvisAnimId = "rbxassetid://7189062263"
 local SP_T_KEY = "T"
 local DEFAULT_WALKSPEED = 16
 local DEFAULT_JUMPPOWER = 50
@@ -1171,7 +1171,7 @@ local function startInvis()
         invisTrack.Priority = Enum.AnimationPriority.Action
         invisTrack.Looped = true
         invisTrack:Play()
-        invisTrack.TimePosition = 0.3
+        invisTrack.TimePosition = 5
     end)
     hum.WalkSpeed = 0
     for _, part in ipairs(char:GetDescendants()) do
