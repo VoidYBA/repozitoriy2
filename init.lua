@@ -1199,6 +1199,19 @@ local function startInvis()
         if not h then return end
         local a = h:FindFirstChildOfClass("Animator")
         if not a then return end
+
+        if not invisTrack or not invisTrack.IsPlaying then
+            local anim = Instance.new("Animation")
+            anim.AnimationId = InvisAnimId
+            pcall(function()
+                invisTrack = a:LoadAnimation(anim)
+                invisTrack.Priority = Enum.AnimationPriority.Action
+                invisTrack.Looped = true
+                invisTrack:Play()
+                invisTrack.TimePosition = 5
+            end)
+        end
+
         local ok, tracks = pcall(function() return a:GetPlayingAnimationTracks() end)
         if not ok or not tracks then return end
         for _, track in ipairs(tracks) do
@@ -1211,17 +1224,34 @@ local function startInvis()
             end
         end
     end)
-end
 
-PlayerSection4:Toggle({
+local invisToggle
+invisToggle = PlayerSection4:Toggle({
     Title = "Enable Invis",
     Value = config.Invis_Enabled,
     Callback = function(v)
         config.Invis_Enabled = v
-        if v then startInvis() else stopInvis() end
+        if v then
+            if Pride.BeachBoy and Pride.BeachBoy.IsInvisible and Pride.BeachBoy.IsInvisible() then
+                pcall(Pride.BeachBoy.ToggleInvisible)
+                if Pride.Notify then Pride.Notify("Invis", "BeachBoy invis disabled", 2) end
+            end
+            startInvis()
+        else
+            stopInvis()
+        end
         saveConfig()
     end,
 })
+
+Pride.StopPlayerInvis = function()
+    if invisEnabled then stopInvis() end
+    config.Invis_Enabled = false
+    if invisToggle and invisToggle.Set then
+        pcall(function() invisToggle:Set(false) end)
+    end
+    saveConfig()
+end
 
 local PlayerSectionNoclip = PlayerTab:Section({ Title = "Noclip" })
 PlayerSectionNoclip:Toggle({ Title = "Enable Noclip", Value = false, Callback = function(v) setNoclip(v) end })
