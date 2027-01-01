@@ -114,7 +114,7 @@ local config = {
     BeachBoy_BurstCalls = 1000,
     BeachBoy_BurstCooldown = 0.15,
     BeachBoy_AutoTarget = true,
-    BeachBoy_APTarget = "",
+    BeachBoy_APTargets = {},
     BeachBoy_APEnabled = false,
 }
 
@@ -942,8 +942,8 @@ if Pride.BeachBoy then
     if config.BeachBoy_IgnoreFriends ~= nil then
         pcall(function() Pride.BeachBoy.SetIgnoreFriends(config.BeachBoy_IgnoreFriends) end)
     end
-    if config.BeachBoy_APTarget and config.BeachBoy_APTarget ~= "" then
-        pcall(function() Pride.BeachBoy.SetAutoPunishmentTarget(config.BeachBoy_APTarget) end)
+    if type(config.BeachBoy_APTargets) == "table" and #config.BeachBoy_APTargets > 0 then
+        pcall(function() Pride.BeachBoy.SetAutoPunishmentTargets(config.BeachBoy_APTargets) end)
     end
     if config.BeachBoy_APEnabled then
         pcall(function() Pride.BeachBoy.SetAutoPunishmentEnabled(true) end)
