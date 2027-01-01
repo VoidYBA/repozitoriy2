@@ -331,9 +331,11 @@ local function startBurst()
     burstInProgress = true
     for i = 1, totalCalls do
         if not gHeld or not enabled then break end
+        if AP.Enabled and not AP.Enabled then break end
         remoteEvent:FireServer("InputBegan", payloadBegin)
         if i % 50 == 0 then
             task.wait()
+            if not gHeld or not enabled then break end
         end
     end
     burstInProgress = false
@@ -527,7 +529,7 @@ local function startAPLoop()
     AP.Thread = task.spawn(function()
         while AP.Enabled do
             task.wait(0.05)
-            if not AP.Enabled then break end
+            if not AP.Enabled or not enabled then break end
 
             local chosenChar, chosenPart = pickNextTarget()
             if chosenChar and chosenPart then
@@ -542,7 +544,7 @@ local function startAPLoop()
                     myHrp.CFrame = CFrame.new(pos, targetRoot.Position)
                     myHrp.Velocity = Vector3.zero
 
-                    if enabled and CONFIG.BurstEnabled then
+                    if CONFIG.BurstEnabled and enabled and not burstInProgress then
                         gHeld = true
                         task.spawn(startBurst)
                     end
@@ -564,6 +566,20 @@ local function stopAPLoop()
     activeSession = nil
     burstInProgress = false
     AP.ActiveTargetName = nil
+
+    local char = LocalPlayer.Character
+    if char then
+        local re = char:FindFirstChild("RemoteEvent")
+        if re then
+            pcall(function()
+                re:FireServer("InputEnded", {
+                    Input = getAbilityKey(),
+                    HoldW = _G.HoldW,
+                    Hold_daS = _G.HoldS,
+                })
+            end)
+        end
+    end
 end
 
 function Pride.BeachBoy.SetAutoPunishmentTargets(list)
@@ -594,6 +610,9 @@ function Pride.BeachBoy.SetAutoPunishmentEnabled(v)
         end
         startAPLoop()
     else
+        gHeld = false
+        burstInProgress = false
+        activeSession = nil
         stopAPLoop()
     end
 end
