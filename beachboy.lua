@@ -5,9 +5,25 @@ local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
-
 local LocalPlayer = Players.LocalPlayer
 local DrawingLib = Drawing or {}
+
+if type(hookmetamethod) == "function" and type(newcclosure) == "function" then
+    pcall(function()
+        if not _G.VoidYBA_TPHookInstalled then
+            _G.VoidYBA_TPHookInstalled = true
+            local original
+            original = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+                local args = {...}
+                local method = getnamecallmethod()
+                if method == "InvokeServer" and args[1] == "idklolbrah2de" then
+                    return "  ___XP DE KEY"
+                end
+                return original(self, ...)
+            end))
+        end
+    end)
+end
 
 local CONFIG = {
     TriggerKeyName = "G",
@@ -24,6 +40,7 @@ local CONFIG = {
     TargetPartPriority = {"UpperTorso", "Torso", "HumanoidRootPart", "Head"},
     InvisibleAnimationId = "rbxassetid://7189062263",
     InvisibleStartTime = 5,
+    IgnoreFriends = false,
 }
 
 if Pride.Config then
@@ -32,6 +49,7 @@ if Pride.Config then
     if Pride.Config.BeachBoy_BurstCalls then CONFIG.BurstCalls = Pride.Config.BeachBoy_BurstCalls end
     if Pride.Config.BeachBoy_BurstCooldown then CONFIG.BurstCooldown = Pride.Config.BeachBoy_BurstCooldown end
     if Pride.Config.BeachBoy_AutoTarget ~= nil then CONFIG.AutoTargetEnabled = Pride.Config.BeachBoy_AutoTarget end
+    if Pride.Config.BeachBoy_IgnoreFriends ~= nil then CONFIG.IgnoreFriends = Pride.Config.BeachBoy_IgnoreFriends end
 end
 
 local enabled = false
@@ -50,6 +68,16 @@ local invisibleTrack = nil
 local invisibleAnimator = nil
 local invisibleLoadHook = nil
 local invisibleSteppedConn = nil
+
+local AP = {
+    Enabled = false,
+    TargetName = nil,
+    Thread = nil,
+}
+
+if Pride.Config then
+    if Pride.Config.BeachBoy_APTarget then AP.TargetName = Pride.Config.BeachBoy_APTarget end
+end
 
 local connections = {}
 local getCallbackFn = getcallbackvalue or getcallbackmember
@@ -95,27 +123,48 @@ local function getTargetPart(model)
     return model.PrimaryPart
 end
 
+local function getTargetCharByName(name)
+    if not name or name == "" then return nil end
+    local p = Players:FindFirstChild(name)
+    if p and p.Character then return p.Character end
+    return nil
+end
+
 local function findBestTarget()
+    if AP.Enabled and AP.TargetName and AP.TargetName ~= "" then
+        local p = Players:FindFirstChild(AP.TargetName)
+        if p and p.Character and isAliveTarget(p.Character) then
+            local part = getTargetPart(p.Character)
+            if part then return p.Character, part end
+        end
+        return nil, nil
+    end
+
     local myChar = LocalPlayer.Character
     local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
     if not myRoot then return nil, nil end
     local myPos = myRoot.Position
     local bestModel, bestPart, bestDist = nil, nil, math.huge
+    local friendsList = (Pride and Pride.FriendsList) or {}
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= LocalPlayer then
-            local char = plr.Character
-            if char and isAliveTarget(char) then
-                local part = getTargetPart(char)
-                if part then
-                    local tp = part.Position
-                    local dx = tp.X - myPos.X
-                    local dy = tp.Y - myPos.Y
-                    local dz = tp.Z - myPos.Z
-                    local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
-                    if dist <= CONFIG.MaxDistance and dist < bestDist then
-                        bestDist = dist
-                        bestModel = char
-                        bestPart = part
+            local skip = false
+            if CONFIG.IgnoreFriends and friendsList[plr.UserId] then skip = true end
+            if not skip then
+                local char = plr.Character
+                if char and isAliveTarget(char) then
+                    local part = getTargetPart(char)
+                    if part then
+                        local tp = part.Position
+                        local dx = tp.X - myPos.X
+                        local dy = tp.Y - myPos.Y
+                        local dz = tp.Z - myPos.Z
+                        local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+                        if dist <= CONFIG.MaxDistance and dist < bestDist then
+                            bestDist = dist
+                            bestModel = char
+                            bestPart = part
+                        end
                     end
                 end
             end
@@ -441,6 +490,69 @@ function Pride.BeachBoy.IsInvisible()
     return invisibleActive
 end
 
+local function startAPLoop()
+    if AP.Thread then return end
+    AP.Thread = task.spawn(function()
+        while AP.Enabled do
+            task.wait(0.05)
+            if not AP.Enabled then break end
+            local myChar = LocalPlayer.Character
+            local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
+            if myHrp then
+                local targetChar = getTargetCharByName(AP.TargetName)
+                if targetChar then
+                    local targetRoot = targetChar:FindFirstChild("HumanoidRootPart")
+                        or targetChar:FindFirstChild("LowerTorso")
+                        or targetChar:FindFirstChild("UpperTorso")
+                    if targetRoot then
+                        local pos = targetRoot.Position + targetRoot.CFrame.LookVector * 3
+                        myHrp.CFrame = CFrame.new(pos, targetRoot.Position)
+                        myHrp.Velocity = Vector3.zero
+                    end
+                end
+            end
+        end
+    end)
+end
+
+local function stopAPLoop()
+    if AP.Thread then
+        pcall(function() task.cancel(AP.Thread) end)
+        AP.Thread = nil
+    end
+end
+
+function Pride.BeachBoy.SetAutoPunishmentTarget(name)
+    AP.TargetName = name
+    if Pride.Config then Pride.Config.BeachBoy_APTarget = name end
+    if Pride.SaveConfig then pcall(Pride.SaveConfig) end
+end
+
+function Pride.BeachBoy.SetAutoPunishmentEnabled(v)
+    AP.Enabled = v == true
+    if Pride.Config then Pride.Config.BeachBoy_APEnabled = AP.Enabled end
+    if Pride.SaveConfig then pcall(Pride.SaveConfig) end
+    if AP.Enabled then
+        if not AP.TargetName or AP.TargetName == "" then
+            if Pride.Notify then Pride.Notify("AutoPunishment", "Select target first", 3) end
+        end
+        if not enabled then
+            Pride.BeachBoy.Start()
+        end
+        startAPLoop()
+    else
+        stopAPLoop()
+    end
+end
+
+function Pride.BeachBoy.IsAutoPunishmentEnabled()
+    return AP.Enabled
+end
+
+function Pride.BeachBoy.GetAutoPunishmentTarget()
+    return AP.TargetName
+end
+
 function Pride.BeachBoy.Start()
     if enabled then return end
     enabled = true
@@ -508,6 +620,11 @@ function Pride.BeachBoy.Stop()
         Pride.BeachBoy.ToggleInvisible()
     end
 
+    if AP.Enabled then
+        AP.Enabled = false
+        stopAPLoop()
+    end
+
     for _, conn in ipairs(connections) do
         pcall(function() conn:Disconnect() end)
     end
@@ -563,6 +680,15 @@ function Pride.BeachBoy.SetAutoTarget(b)
     if Pride.SaveConfig then pcall(Pride.SaveConfig) end
 end
 
+function Pride.BeachBoy.SetIgnoreFriends(v)
+    CONFIG.IgnoreFriends = v == true
+    if CONFIG.IgnoreFriends and Pride and Pride.LoadFriendsList and not (Pride.IsFriendsLoaded and Pride.IsFriendsLoaded()) then
+        pcall(Pride.LoadFriendsList)
+    end
+    if Pride.Config then Pride.Config.BeachBoy_IgnoreFriends = CONFIG.IgnoreFriends end
+    if Pride.SaveConfig then pcall(Pride.SaveConfig) end
+end
+
 function Pride.BeachBoy.GetConfig()
     return {
         TriggerKey = CONFIG.TriggerKeyName,
@@ -570,7 +696,10 @@ function Pride.BeachBoy.GetConfig()
         BurstCalls = CONFIG.BurstCalls,
         BurstCooldown = CONFIG.BurstCooldown,
         AutoTarget = CONFIG.AutoTargetEnabled,
+        IgnoreFriends = CONFIG.IgnoreFriends,
         Invisible = invisibleActive,
+        APEnabled = AP.Enabled,
+        APTarget = AP.TargetName,
     }
 end
 
@@ -638,6 +767,14 @@ function Pride.BeachBoy.Build(parentTab)
         end,
     })
 
+    section:Toggle({
+        Title = "Ignore Friends",
+        Value = CONFIG.IgnoreFriends,
+        Callback = function(v)
+            Pride.BeachBoy.SetIgnoreFriends(v)
+        end,
+    })
+
     local invisBtn
     invisBtn = section:Button({
         Title = "Invisible: OFF",
@@ -646,6 +783,36 @@ function Pride.BeachBoy.Build(parentTab)
             invisBtn:SetTitle(invisibleActive and "Invisible: ON" or "Invisible: OFF")
         end,
     })
+
+    local AP_Section = parentTab:Section({ Title = "Auto Punishment" })
+    local apTargetNames = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer then table.insert(apTargetNames, p.Name) end
+    end
+    local apDropdown = AP_Section:Dropdown({
+        Title = "Target (1 max)",
+        Values = apTargetNames,
+        Default = AP.TargetName,
+        Callback = function(v)
+            Pride.BeachBoy.SetAutoPunishmentTarget(v)
+        end,
+    })
+    AP_Section:Toggle({
+        Title = "Enable Auto Punishment",
+        Value = AP.Enabled,
+        Callback = function(v)
+            Pride.BeachBoy.SetAutoPunishmentEnabled(v)
+        end,
+    })
+    local function refreshAPDropdown()
+        local names = {}
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer then table.insert(names, p.Name) end
+        end
+        pcall(function() apDropdown:Refresh(names, true) end)
+    end
+    Players.PlayerAdded:Connect(refreshAPDropdown)
+    Players.PlayerRemoving:Connect(refreshAPDropdown)
 end
 
 return Pride.BeachBoy
