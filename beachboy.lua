@@ -71,12 +71,16 @@ local invisibleSteppedConn = nil
 
 local AP = {
     Enabled = false,
-    TargetName = nil,
+    Targets = {},
+    CurrentIndex = 1,
+    ActiveTargetName = nil,
     Thread = nil,
 }
 
-if Pride.Config then
-    if Pride.Config.BeachBoy_APTarget then AP.TargetName = Pride.Config.BeachBoy_APTarget end
+if Pride.Config and type(Pride.Config.BeachBoy_APTargets) == "table" then
+    for _, n in ipairs(Pride.Config.BeachBoy_APTargets) do
+        table.insert(AP.Targets, n)
+    end
 end
 
 local connections = {}
@@ -131,11 +135,17 @@ local function getTargetCharByName(name)
 end
 
 local function findBestTarget()
-    if AP.Enabled and AP.TargetName and AP.TargetName ~= "" then
-        local p = Players:FindFirstChild(AP.TargetName)
-        if p and p.Character and isAliveTarget(p.Character) then
-            local part = getTargetPart(p.Character)
-            if part then return p.Character, part end
+    if AP.Enabled then
+        local name = AP.ActiveTargetName
+        if not name and #AP.Targets > 0 then
+            name = AP.Targets[AP.CurrentIndex]
+        end
+        if name then
+            local p = Players:FindFirstChild(name)
+            if p and p.Character and isAliveTarget(p.Character) then
+                local part = getTargetPart(p.Character)
+                if part then return p.Character, part end
+            end
         end
         return nil, nil
     end
@@ -490,26 +500,56 @@ function Pride.BeachBoy.IsInvisible()
     return invisibleActive
 end
 
+local function pickNextTarget()
+    local n = #AP.Targets
+    if n == 0 then return nil, nil end
+    local attempts = 0
+    while attempts < n do
+        local name = AP.Targets[AP.CurrentIndex]
+        local char = getTargetCharByName(name)
+        if char and isAliveTarget(char) then
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 4 then
+                local part = getTargetPart(char)
+                if part then
+                    return char, part
+                end
+            end
+        end
+        AP.CurrentIndex = (AP.CurrentIndex % n) + 1
+        attempts = attempts + 1
+    end
+    return nil, nil
+end
+
 local function startAPLoop()
     if AP.Thread then return end
     AP.Thread = task.spawn(function()
         while AP.Enabled do
             task.wait(0.05)
             if not AP.Enabled then break end
-            local myChar = LocalPlayer.Character
-            local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
-            if myHrp then
-                local targetChar = getTargetCharByName(AP.TargetName)
-                if targetChar then
-                    local targetRoot = targetChar:FindFirstChild("HumanoidRootPart")
-                        or targetChar:FindFirstChild("LowerTorso")
-                        or targetChar:FindFirstChild("UpperTorso")
-                    if targetRoot then
-                        local pos = targetRoot.Position + targetRoot.CFrame.LookVector * 3
-                        myHrp.CFrame = CFrame.new(pos, targetRoot.Position)
-                        myHrp.Velocity = Vector3.zero
+
+            local chosenChar, chosenPart = pickNextTarget()
+            if chosenChar and chosenPart then
+                AP.ActiveTargetName = chosenChar.Name
+                local targetRoot = chosenChar:FindFirstChild("HumanoidRootPart")
+                    or chosenChar:FindFirstChild("LowerTorso")
+                    or chosenChar:FindFirstChild("UpperTorso")
+                local myChar = LocalPlayer.Character
+                local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
+                if targetRoot and myHrp then
+                    local pos = targetRoot.Position + targetRoot.CFrame.LookVector * 3
+                    myHrp.CFrame = CFrame.new(pos, targetRoot.Position)
+                    myHrp.Velocity = Vector3.zero
+
+                    if enabled and CONFIG.BurstEnabled then
+                        gHeld = true
+                        task.spawn(startBurst)
                     end
                 end
+            else
+                gHeld = false
+                AP.ActiveTargetName = nil
             end
         end
     end)
@@ -520,11 +560,24 @@ local function stopAPLoop()
         pcall(function() task.cancel(AP.Thread) end)
         AP.Thread = nil
     end
+    gHeld = false
+    activeSession = nil
+    burstInProgress = false
+    AP.ActiveTargetName = nil
 end
 
-function Pride.BeachBoy.SetAutoPunishmentTarget(name)
-    AP.TargetName = name
-    if Pride.Config then Pride.Config.BeachBoy_APTarget = name end
+function Pride.BeachBoy.SetAutoPunishmentTargets(list)
+    AP.Targets = {}
+    if type(list) == "table" then
+        for _, n in ipairs(list) do
+            if type(n) == "string" and n ~= "" then
+                table.insert(AP.Targets, n)
+            end
+        end
+    end
+    AP.CurrentIndex = 1
+    AP.ActiveTargetName = nil
+    if Pride.Config then Pride.Config.BeachBoy_APTargets = AP.Targets end
     if Pride.SaveConfig then pcall(Pride.SaveConfig) end
 end
 
@@ -533,8 +586,8 @@ function Pride.BeachBoy.SetAutoPunishmentEnabled(v)
     if Pride.Config then Pride.Config.BeachBoy_APEnabled = AP.Enabled end
     if Pride.SaveConfig then pcall(Pride.SaveConfig) end
     if AP.Enabled then
-        if not AP.TargetName or AP.TargetName == "" then
-            if Pride.Notify then Pride.Notify("AutoPunishment", "Select target first", 3) end
+        if #AP.Targets == 0 then
+            if Pride.Notify then Pride.Notify("AutoPunishment", "Select targets first", 3) end
         end
         if not enabled then
             Pride.BeachBoy.Start()
@@ -549,8 +602,8 @@ function Pride.BeachBoy.IsAutoPunishmentEnabled()
     return AP.Enabled
 end
 
-function Pride.BeachBoy.GetAutoPunishmentTarget()
-    return AP.TargetName
+function Pride.BeachBoy.GetAutoPunishmentTargets()
+    return AP.Targets
 end
 
 function Pride.BeachBoy.Start()
@@ -699,7 +752,7 @@ function Pride.BeachBoy.GetConfig()
         IgnoreFriends = CONFIG.IgnoreFriends,
         Invisible = invisibleActive,
         APEnabled = AP.Enabled,
-        APTarget = AP.TargetName,
+        APTargets = AP.Targets,
     }
 end
 
@@ -784,21 +837,26 @@ function Pride.BeachBoy.Build(parentTab)
         end,
     })
 
-    local AP_Section = parentTab:Section({ Title = "Auto Punishment" })
+    local AP_Section = parentTab:Section({ Title = "Beach Boy Auto-Punishment" })
     local apTargetNames = {}
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer then table.insert(apTargetNames, p.Name) end
     end
     local apDropdown = AP_Section:Dropdown({
-        Title = "Target (1 max)",
+        Title = "Targets (Attack)",
         Values = apTargetNames,
-        Default = AP.TargetName,
-        Callback = function(v)
-            Pride.BeachBoy.SetAutoPunishmentTarget(v)
+        Default = AP.Targets,
+        Multi = true,
+        Callback = function(selected)
+            if type(selected) == "table" then
+                Pride.BeachBoy.SetAutoPunishmentTargets(selected)
+            elseif type(selected) == "string" then
+                Pride.BeachBoy.SetAutoPunishmentTargets({ selected })
+            end
         end,
     })
     AP_Section:Toggle({
-        Title = "Enable Auto Punishment",
+        Title = "Enable Auto-Punishment",
         Value = AP.Enabled,
         Callback = function(v)
             Pride.BeachBoy.SetAutoPunishmentEnabled(v)
