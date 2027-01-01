@@ -452,6 +452,15 @@ function Pride.BeachBoy.ToggleInvisible()
         removeInvisibleHooks()
         invisibleAnimator = nil
     else
+        if Pride.Config and Pride.Config.Invis_Enabled then
+            if Pride.StopPlayerInvis then
+                pcall(Pride.StopPlayerInvis)
+                if Pride.Notify then Pride.Notify("BeachBoy", "Player invis disabled", 2) end
+            else
+                if Pride.Notify then Pride.Notify("BeachBoy", "Player invis is ON — disable it first", 3) end
+                return
+            end
+        end
         invisibleActive = true
 
         local char = LocalPlayer.Character
