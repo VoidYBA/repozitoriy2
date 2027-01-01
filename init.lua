@@ -114,6 +114,8 @@ local config = {
     BeachBoy_BurstCalls = 1000,
     BeachBoy_BurstCooldown = 0.15,
     BeachBoy_AutoTarget = true,
+    BeachBoy_APTarget = "",
+    BeachBoy_APEnabled = false,
 }
 
 local configPath = "PrideHub_V13_Config.json"
@@ -935,6 +937,18 @@ Pride.PlayersTab = loadModule("players")
 Pride.AntiTimeStop = loadModule("antitimestop")
 Pride.Watermark = loadModule("watermark")
 Pride.BeachBoy = loadModule("beachboy")
+
+if Pride.BeachBoy then
+    if config.BeachBoy_IgnoreFriends ~= nil then
+        pcall(function() Pride.BeachBoy.SetIgnoreFriends(config.BeachBoy_IgnoreFriends) end)
+    end
+    if config.BeachBoy_APTarget and config.BeachBoy_APTarget ~= "" then
+        pcall(function() Pride.BeachBoy.SetAutoPunishmentTarget(config.BeachBoy_APTarget) end)
+    end
+    if config.BeachBoy_APEnabled then
+        pcall(function() Pride.BeachBoy.SetAutoPunishmentEnabled(true) end)
+    end
+end
 
 if Pride.ESP then
     if Pride.ESP.Start then pcall(Pride.ESP.Start) end
@@ -2530,6 +2544,9 @@ end)
 _G.PrideHubUnload = function()
     if Pride.SkinChanger then pcall(Pride.SkinChanger.Cleanup) end
     if Pride.Finishers then pcall(Pride.Finishers.Cleanup) end
+    if Pride.BeachBoy and Pride.BeachBoy.SetAutoPunishmentEnabled then
+        pcall(function() Pride.BeachBoy.SetAutoPunishmentEnabled(false) end)
+    end
     if Pride.BeachBoy then pcall(Pride.BeachBoy.Cleanup) end
     if Pride.Emotes then pcall(Pride.Emotes.Cleanup) end
     if Pride.AutoFarm then pcall(Pride.AutoFarm.Cleanup) end
