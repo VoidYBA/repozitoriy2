@@ -935,6 +935,10 @@ Pride.StandPilot = loadModule("pilot")
 Pride.TeleportSpots = loadModule("teleportspots")
 Pride.PlayersTab = loadModule("players")
 Pride.AntiTimeStop = loadModule("antitimestop")
+if config.AntiTimeStop_Enabled and Pride.AntiTimeStop and Pride.AntiTimeStop.Start then
+    pcall(function() Pride.AntiTimeStop.Start() end)
+end
+
 Pride.Watermark = loadModule("watermark")
 Pride.BeachBoy = loadModule("beachboy")
 
@@ -1150,96 +1154,163 @@ PlayerSection3:Toggle({ Title = "Enable Instant Jump", Value = config.InfJump_En
 end })
 
 local PlayerSection4 = PlayerTab:Section({ Title = "Invisible" })
+local INVIS_ANIM_ID = "rbxassetid://7189062263"
+local INVIS_START_TIME = 5
 local invisEnabled = false
-local invisConn = nil
+local invisAnimTrack = nil
+local invisAnimator = nil
+local invisLoadHook = nil
+local invisSteppedConn = nil
 
-local function stopInvis()
-    invisEnabled = false
-    if invisConn then invisConn:Disconnect() invisConn = nil end
-    if invisTrack then pcall(function() invisTrack:Stop() end) invisTrack = nil end
+local function setInvisNoClip(state)
     local char = player.Character
-    if char then
-        local hum = char:FindFirstChildOfClass("Humanoid")
-        if hum then
-            hum.WalkSpeed = DEFAULT_WALKSPEED
-        end
-        for _, part in ipairs(char:GetDescendants()) do
-            if part:IsA("BasePart") then part.CanCollide = true end
+    if not char then return end
+    for _, d in ipairs(char:GetDescendants()) do
+        if d:IsA("BasePart") then
+            pcall(function() d.CanCollide = not state end)
         end
     end
 end
 
+local function installInvisHook(animator)
+    if not hookmetamethod or not newcclosure or not checkcaller then return end
+    if invisLoadHook then return end
+    pcall(function()
+        local orig
+        orig = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+            local method = getnamecallmethod()
+            if method == "LoadAnimation" and self == animator and not checkcaller() then
+                local args = {...}
+                local anim = args[1]
+                if invisEnabled then
+                    if anim and anim.AnimationId == INVIS_ANIM_ID then
+                        return orig(self, ...)
+                    else
+                        return nil
+                    end
+                end
+            end
+            return orig(self, ...)
+        end))
+        invisLoadHook = orig
+    end)
+end
+
+local function removeInvisHook()
+    if invisLoadHook and hookmetamethod then
+        pcall(function() hookmetamethod(game, "__namecall", invisLoadHook) end)
+    end
+    invisLoadHook = nil
+end
+
+local function ensureInvisTrack()
+    local char = player.Character
+    if not char then return end
+    local humanoid = char:FindFirstChildOfClass("Humanoid")
+    if not humanoid then return end
+    local animator = humanoid:FindFirstChildOfClass("Animator")
+    if not animator then
+        animator = Instance.new("Animator")
+        animator.Parent = humanoid
+    end
+    invisAnimator = animator
+
+    if invisAnimTrack then
+        pcall(function()
+            if invisAnimTrack.IsPlaying then invisAnimTrack:Stop(0) end
+        end)
+        invisAnimTrack = nil
+    end
+
+    local anim = Instance.new("Animation")
+    anim.AnimationId = INVIS_ANIM_ID
+    local ok, track = pcall(function() return animator:LoadAnimation(anim) end)
+    if not ok or not track then return end
+
+    track.Looped = false
+    track.Priority = Enum.AnimationPriority.Action4
+
+    local okPlay = pcall(function() track:Play(0) end)
+    if not okPlay then return end
+
+    task.wait()
+
+    if track.Length > 0 then
+        track.TimePosition = math.min(INVIS_START_TIME, track.Length)
+    end
+
+    invisAnimTrack = track
+    if Pride.SetInvisTrack then pcall(Pride.SetInvisTrack, track) end
+end
+
+local function stopInvis()
+    if not invisEnabled then return end
+    invisEnabled = false
+    if invisSteppedConn then
+        pcall(function() invisSteppedConn:Disconnect() end)
+        invisSteppedConn = nil
+    end
+    if invisAnimTrack then
+        pcall(function()
+            if invisAnimTrack.IsPlaying then invisAnimTrack:Stop(0) end
+        end)
+        invisAnimTrack = nil
+        if Pride.SetInvisTrack then pcall(Pride.SetInvisTrack, nil) end
+    end
+    setInvisNoClip(false)
+    removeInvisHook()
+    invisAnimator = nil
+end
+
 local function startInvis()
-    stopInvis()
+    if invisEnabled then return end
     invisEnabled = true
     local char = player.Character
     if not char then return end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    if not hum then return end
-    local animator = hum:FindFirstChildOfClass("Animator")
-    if not animator then return end
-    local anim = Instance.new("Animation")
-    anim.AnimationId = InvisAnimId
-    pcall(function()
-        invisTrack = animator:LoadAnimation(anim)
-        invisTrack.Priority = Enum.AnimationPriority.Action
-        invisTrack.Looped = true
-        invisTrack:Play()
-        invisTrack.TimePosition = 5
-    end)
-    hum.WalkSpeed = 0
-    for _, part in ipairs(char:GetDescendants()) do
-        if part:IsA("BasePart") then part.CanCollide = false end
+    local humanoid = char:FindFirstChildOfClass("Humanoid")
+    if not humanoid then return end
+    local animator = humanoid:FindFirstChildOfClass("Animator")
+    if not animator then
+        animator = Instance.new("Animator")
+        animator.Parent = humanoid
     end
-    invisConn = RunService.Heartbeat:Connect(function()
+    invisAnimator = animator
+
+    setInvisNoClip(true)
+    installInvisHook(animator)
+    ensureInvisTrack()
+
+    invisSteppedConn = RunService.Stepped:Connect(function()
         if not invisEnabled then return end
-        local c = player.Character
-        if not c then return end
-        local h = c:FindFirstChildOfClass("Humanoid")
-        if not h then return end
-        local a = h:FindFirstChildOfClass("Animator")
-        if not a then return end
-
-        if not invisTrack or not invisTrack.IsPlaying then
-            local anim = Instance.new("Animation")
-            anim.AnimationId = InvisAnimId
-            pcall(function()
-                invisTrack = a:LoadAnimation(anim)
-                invisTrack.Priority = Enum.AnimationPriority.Action
-                invisTrack.Looped = true
-                invisTrack:Play()
-                invisTrack.TimePosition = 5
-            end)
+        if not invisAnimTrack or not invisAnimTrack.IsPlaying then
+            ensureInvisTrack()
         end
-
-        local ok, tracks = pcall(function() return a:GetPlayingAnimationTracks() end)
-        if not ok or not tracks then return end
-        for _, track in ipairs(tracks) do
-            local id = ""
-            pcall(function()
-                if track.Animation then id = tostring(track.Animation.AnimationId) end
-            end)
-            if id ~= "" and not id:find(InvisAnimId) then
-                pcall(function() track:Stop(0) end)
+        if invisAnimTrack and invisAnimTrack.Length > 0 then
+            local tp = invisAnimTrack.TimePosition
+            if tp < INVIS_START_TIME then
+                pcall(function() invisAnimTrack.TimePosition = INVIS_START_TIME end)
             end
         end
+        if invisAnimator and invisAnimTrack then
+            local ok, tracks = pcall(function() return invisAnimator:GetPlayingAnimationTracks() end)
+            if ok and tracks then
+                for _, t in ipairs(tracks) do
+                    if t ~= invisAnimTrack then
+                        pcall(function() t:Stop(0) end)
+                    end
+                end
+            end
+        end
+        setInvisNoClip(true)
     end)
+end
 
-local invisToggle
-invisToggle = PlayerSection4:Toggle({
+PlayerSection4:Toggle({
     Title = "Enable Invis",
     Value = config.Invis_Enabled,
     Callback = function(v)
         config.Invis_Enabled = v
-        if v then
-            if Pride.BeachBoy and Pride.BeachBoy.IsInvisible and Pride.BeachBoy.IsInvisible() then
-                pcall(Pride.BeachBoy.ToggleInvisible)
-                if Pride.Notify then Pride.Notify("Invis", "BeachBoy invis disabled", 2) end
-            end
-            startInvis()
-        else
-            stopInvis()
-        end
+        if v then startInvis() else stopInvis() end
         saveConfig()
     end,
 })
@@ -1247,10 +1318,7 @@ invisToggle = PlayerSection4:Toggle({
 Pride.StopPlayerInvis = function()
     if invisEnabled then stopInvis() end
     config.Invis_Enabled = false
-    if invisToggle and invisToggle.Set then
-        pcall(function() invisToggle:Set(false) end)
-    end
-    saveConfig()
+    if Pride.SaveConfig then pcall(Pride.SaveConfig) end
 end
 
 local PlayerSectionNoclip = PlayerTab:Section({ Title = "Noclip" })
@@ -1706,13 +1774,19 @@ ModSection2:Toggle({
 
 if Pride.AntiTimeStop then
     local atsSection = ModifiersTab:Section({ Title = "Anti Time Stop" })
-    atsSection:Toggle({ Title = "Enable Anti Time Stop", Value = false, Callback = function(v)
-        if v then
-            if Pride.AntiTimeStop.Start then Pride.AntiTimeStop.Start() end
-        else
-            if Pride.AntiTimeStop.Stop then Pride.AntiTimeStop.Stop() end
-        end
-    end })
+    atsSection:Toggle({
+        Title = "Enable Anti Time Stop",
+        Value = config.AntiTimeStop_Enabled or false,
+        Callback = function(v)
+            config.AntiTimeStop_Enabled = v
+            if v then
+                if Pride.AntiTimeStop.Start then pcall(Pride.AntiTimeStop.Start) end
+            else
+                if Pride.AntiTimeStop.Stop then pcall(Pride.AntiTimeStop.Stop) end
+            end
+            saveConfig()
+        end,
+    })
 end
 
 -- ===== Funny Run =====
